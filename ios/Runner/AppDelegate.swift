@@ -12,5 +12,14 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NegociosSettings")!
+    let channel = FlutterMethodChannel(name: "negocios/settings", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "openNotificationSettings" else { result(FlutterMethodNotImplemented); return }
+      guard let url = URL(string: UIApplication.openSettingsURLString) else { result(FlutterError(code: "settings", message: "No se pudieron abrir los ajustes", details: nil)); return }
+      UIApplication.shared.open(url) { opened in
+        if opened { result(nil) } else { result(FlutterError(code: "settings", message: "No se pudieron abrir los ajustes", details: nil)) }
+      }
+    }
   }
 }
