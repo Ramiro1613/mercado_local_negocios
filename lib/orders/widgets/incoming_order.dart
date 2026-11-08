@@ -90,7 +90,7 @@ class _IncomingOrderState extends State<IncomingOrder>
             Text(
               widget.order.expired
                   ? 'Tiempo de respuesta superado'
-                  : 'El negocio dispone de 5 minutos para responder',
+                  : 'El negocio dispone de ${businessResponseWindow.inMinutes} minutos para responder',
             ),
             if (_soundError)
               const Text(

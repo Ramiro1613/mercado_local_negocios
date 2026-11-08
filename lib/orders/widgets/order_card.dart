@@ -52,11 +52,17 @@ class OrderCard extends StatelessWidget {
                 OrderStatusChip(
                   status: order.status,
                   waitingPayment:
-                      order.paymentStatus == OrderPayment.pendingSpei,
+                      order.status == OrderStatus.pending &&
+                      !OrderPayment.actionable(
+                        order.paymentMethod,
+                        order.paymentStatus,
+                      ),
                 ),
                 if (order.canRespond)
                   Text(
-                    order.expired ? 'Tiempo de respuesta superado' : 'Responde en 5 minutos desde que el pedido queda disponible',
+                    order.expired
+                        ? 'Tiempo de respuesta superado'
+                        : 'Responde en ${businessResponseWindow.inMinutes} minutos desde que el pedido queda disponible',
                   ),
               ],
             ),

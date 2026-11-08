@@ -49,7 +49,7 @@ class OrderPayment {
   static bool actionable(String method, String status) =>
       status != cancelled &&
       status != pendingSpei &&
-      (method != transfer || status == paid);
+      (method == cash || status == paid);
   static String label(String status) => switch (status) {
     pendingSpei => 'Esperando pago SPEI',
     paid => 'Pagado',
@@ -78,7 +78,12 @@ bool canBusinessTransition(
   required String paymentMethod,
   required String paymentStatus,
 }) {
-  if (!OrderPayment.actionable(paymentMethod, paymentStatus)) return false;
+  if (paymentStatus == OrderPayment.cancelled) return false;
+  if (to != OrderStatus.rejected &&
+      to != OrderStatus.cancelledByBusiness &&
+      !OrderPayment.actionable(paymentMethod, paymentStatus)) {
+    return false;
+  }
   return switch (from) {
     OrderStatus.pending => {
       OrderStatus.confirmed,

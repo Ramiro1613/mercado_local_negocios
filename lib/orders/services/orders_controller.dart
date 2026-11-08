@@ -23,8 +23,14 @@ class OrdersController extends ChangeNotifier {
   String? selectedId;
   List<BusinessOrder> orders = [], _incoming = [];
   final Set<String> _handled = {};
-  List<BusinessOrder> get incoming =>
-      _incoming.where((o) => !_handled.contains(o.id)).toList();
+  List<BusinessOrder> get incoming {
+    final queue = _incoming.where((o) => !_handled.contains(o.id)).toList();
+    return [
+      ...queue.where((o) => o.id == selectedId),
+      ...queue.where((o) => o.id != selectedId),
+    ];
+  }
+
   BusinessOrder? selected;
   List<OrderHistoryEntry> timeline = [];
   int tab = 0, group = 0;
