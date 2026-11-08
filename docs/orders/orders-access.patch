@@ -1,0 +1,90 @@
+--- a/rules.js
++++ b/rules.js
+@@ -431,16 +431,71 @@
+-    match /orders/{orderId} {
+-      allow create: if signedIn()
+-        && request.resource.data.customerId == request.auth.uid
+-        && request.resource.data.status == 'pending'
+-        && request.resource.data.statusPayment == 'pending_spei';
+-
+-      allow get: if isOwner(resource.data.customerId);
+-      allow list: if isOwner(resource.data.customerId);
+-
+-      allow update: if isOwner(resource.data.customerId)
+-        && request.resource.data.customerId == resource.data.customerId
+-        && request.resource.data.status == resource.data.status
+-        && request.resource.data.statusPayment == resource.data.statusPayment;
+-
+-      allow delete: if false;
+-    }
++    function isOrderBusiness(businessId) {
++      return signedIn() && request.auth.token.get('phone_number', '') != ''
++        && get(/databases/$(database)/documents/usuarios/$(request.auth.token.phone_number)).data.businessId == businessId;
++    }
++    function validOrderStatus(status) {
++      return status in ['pending','confirmed','preparing','ready_for_pickup','driver_assigned','picked_up','on_the_way','delivered','rejected','cancelled_by_business','cancelled_by_customer','cancelled','delivery_failed'];
++    }
++    function payableOrder(data) {
++      return data.statusPayment != 'cancelled' && data.statusPayment != 'pending_spei'
++        && (data.paymentMethod == 'cash' || data.statusPayment == 'paid');
++    }
++    function businessOrderTransition(before, after) {
++      return before.statusPayment != 'cancelled' && (
++        (before.status == 'pending' && ((after.status == 'confirmed' && payableOrder(before)) || after.status in ['rejected','cancelled_by_business']))
++        || (before.status == 'confirmed' && (after.status == 'cancelled_by_business' || (after.status == 'preparing' && payableOrder(before))))
++        || (before.status == 'preparing' && (after.status == 'cancelled_by_business' || (after.status == 'ready_for_pickup' && payableOrder(before))))
++      );
++    }
++    function orderAuditWrite(orderId, role) {
++      let before = resource.data;
++      let after = request.resource.data;
++      let eventId = after.lastStatusEventId;
++      let path = /databases/$(database)/documents/orders/$(orderId)/statusHistory/$(eventId);
++      let event = getAfter(path).data;
++      return eventId is string && eventId.matches('^[a-zA-Z0-9_-]{1,128}$')
++        && !exists(path) && existsAfter(path)
++        && after.statusUpdatedAt == request.time && after.updatedAt == request.time
++        && after.updatedByUid == request.auth.uid && after.updatedByRole == role
++        && after.statusReason is string && after.statusReason.size() <= 600
++        && (!(after.status in ['rejected','cancelled_by_business','cancelled_by_customer']) || after.statusReason.size() > 0)
++        && event.fromStatus == before.status && event.toStatus == after.status
++        && event.actorUid == request.auth.uid && event.actorRole == role
++        && event.createdAt == request.time && event.reason == after.statusReason
++        && after.diff(before).affectedKeys().hasOnly(['status','statusUpdatedAt','updatedAt','updatedByUid','updatedByRole','statusReason','lastStatusEventId']);
++    }
++    match /orders/{orderId} {
++      allow create: if signedIn()
++        && request.resource.data.keys().hasOnly(['customerId','createdAt','lines','address','deliveryAddress','instructions','subtotalCents','deliveryCents','totalCents','paymentMethod','status','statusPayment','cashChangeRequested','cashChangeAmount'])
++        && request.resource.data.customerId == request.auth.uid
++        && request.resource.data.status == 'pending'
++        && ((request.resource.data.paymentMethod == 'transfer' && request.resource.data.statusPayment == 'pending_spei')
++          || (request.resource.data.paymentMethod in ['cash','card'] && request.resource.data.statusPayment == 'pending'))
++        && request.resource.data.createdAt is timestamp
++        && request.resource.data.lines is list && request.resource.data.lines.size() > 0 && request.resource.data.lines.size() <= 100
++        && request.resource.data.subtotalCents is int && request.resource.data.subtotalCents >= 0
++        && request.resource.data.deliveryCents is int && request.resource.data.deliveryCents >= 0
++        && request.resource.data.totalCents == request.resource.data.subtotalCents + request.resource.data.deliveryCents;
++      allow get: if isOwner(resource.data.customerId) || isOrderBusiness(resource.data.get('businessId',''));
++      allow list: if isOwner(resource.data.customerId) || (isOrderBusiness(resource.data.get('businessId','')) && request.query.limit <= 100);
++      allow update: if validOrderStatus(request.resource.data.status) && (
++        (isOrderBusiness(resource.data.get('businessId','')) && businessOrderTransition(resource.data,request.resource.data) && orderAuditWrite(orderId,'business'))
++        || (isOwner(resource.data.customerId) && resource.data.status == 'pending' && request.resource.data.status == 'cancelled_by_customer' && orderAuditWrite(orderId,'customer'))
++      );
++      allow delete: if false;
++      match /statusHistory/{eventId} {
++        function parent() { return get(/databases/$(database)/documents/orders/$(orderId)).data; }
++        allow get, list: if isOwner(parent().customerId) || isOrderBusiness(parent().get('businessId',''));
++        allow create: if signedIn()
++          && request.resource.data.keys().hasOnly(['fromStatus','toStatus','actorUid','actorRole','createdAt','reason'])
++          && request.resource.data.actorUid == request.auth.uid
++          && request.resource.data.createdAt == request.time
++          && request.resource.data.reason is string && request.resource.data.reason.size() <= 600
++          && validOrderStatus(request.resource.data.toStatus)
++          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.lastStatusEventId == eventId
++          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == request.resource.data.toStatus
++          && parent().status != request.resource.data.toStatus
++          && ((isOrderBusiness(parent().get('businessId','')) && request.resource.data.actorRole == 'business')
++            || (isOwner(parent().customerId) && request.resource.data.actorRole == 'customer'));
++        allow update, delete: if false;
++      }
++    }

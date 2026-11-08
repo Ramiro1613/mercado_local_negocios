@@ -55,3 +55,17 @@ Los 5 minutos empiezan cuando el pedido se vuelve accionable, no antes del SPEI.
 
 Las apps cliente/repartidor deben reutilizar los valores de order_status.dart y
 los mensajes de delivery_status.js. No cambiar statusPayment por paymentStatus.
+
+## Validación de esta implementación
+
+Flutter analyze sin incidencias; 19 pruebas Flutter (incluye pantalla de 320x480,
+cola, caché, selección desde aviso, transiciones, importes y mensajes). Backend:
+14 pruebas, incluyendo regresiones de taxi. Emulador: 30 comprobaciones de reglas
+y preparación server, incluyendo idempotencia y plazo SPEI antes/después de paid.
+APK debug compilado. iOS y recepción real FCM pendientes de prueba en dispositivo
+con funciones, índices y reglas publicadas por el usuario. No se ejecutó deploy.
+
+Commits por etapas: modelo/análisis, listado, detalle, solicitudes, backend y
+parche de reglas. El backend no tenía repositorio Git; se guardó primero una
+línea base de su código existente y luego el commit de delivery, sin incluir
+credenciales ni node_modules.
