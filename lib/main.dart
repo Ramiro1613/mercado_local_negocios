@@ -1,3 +1,8 @@
+import 'orders/services/order_native_service.dart';
+import 'orders/services/order_push_notifications.dart';
+
+import 'package:intl/date_symbol_data_local.dart';
+
 import 'auth/session_gate.dart';
 import 'auth/session_controller.dart';
 import 'business/business_repository.dart';
@@ -16,6 +21,13 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await initializeDateFormatting('es_MX');
+  try {
+    await OrderNativeService().initialize();
+    await OrderPushNotifications.instance.initialize();
+  } catch (_) {
+    /* El listado sigue disponible si el dispositivo no soporta avisos. */
+  }
   runApp(const NegociosApp());
 }
 

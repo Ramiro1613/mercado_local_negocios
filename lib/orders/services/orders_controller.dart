@@ -21,7 +21,10 @@ class OrdersController extends ChangeNotifier {
   bool loading = true, cached = true, busy = false, detailLoading = false;
   String? error, detailError, historyError, incomingError, actionError;
   String? selectedId;
-  List<BusinessOrder> orders = [], incoming = [];
+  List<BusinessOrder> orders = [], _incoming = [];
+  final Set<String> _handled = {};
+  List<BusinessOrder> get incoming =>
+      _incoming.where((o) => !_handled.contains(o.id)).toList();
   BusinessOrder? selected;
   List<OrderHistoryEntry> timeline = [];
   int tab = 0, group = 0;
@@ -76,14 +79,14 @@ class OrdersController extends ChangeNotifier {
         .watch(businessId, incoming: true)
         .listen(
           (feed) {
-            incoming = feed.cached
+            _incoming = feed.cached
                 ? []
                 : feed.orders.where((o) => o.canRespond).toList();
             incomingError = null;
             _emit();
           },
           onError: (Object e) {
-            incoming = [];
+            _incoming = [];
             incomingError = 'No se pudo escuchar la cola de solicitudes. Reintenta y revisa los índices.';
             _emit();
           },
@@ -155,6 +158,7 @@ class OrdersController extends ChangeNotifier {
     _emit();
     try {
       await repository.transition(order, target, reason: reason);
+      _handled.add(order.id);
       return true;
     } catch (e) {
       actionError = e is OrderConflict ? e.message : 'No se pudo actualizar el pedido. Revisa conexión y permisos y reintenta.';
