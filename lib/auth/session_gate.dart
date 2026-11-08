@@ -1,3 +1,5 @@
+import '../orders/services/orders_controller.dart';
+import '../orders/services/orders_repository.dart';
 import '../home/home_shell.dart';
 
 import 'package:flutter/material.dart';
@@ -55,7 +57,12 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
         onSettings: s.openSettings,
         onSignOut: s.signOut,
       ),
-      SessionStep.home => const HomeShell(),
+      SessionStep.home => ChangeNotifierProvider(
+        key: ValueKey(s.activeBusiness!.id),
+        create: (_) =>
+            OrdersController(OrdersRepository(), s.activeBusiness!.id),
+        child: const HomeShell(),
+      ),
       _ => Scaffold(
         appBar: AppBar(title: const Text('Acceso al negocio')),
         body: Center(

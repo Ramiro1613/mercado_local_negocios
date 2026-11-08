@@ -1,3 +1,5 @@
+import '../orders/services/orders_controller.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -13,10 +15,10 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
   @override
   Widget build(BuildContext context) {
     final session = context.watch<SessionController>();
+    final orders = context.watch<OrdersController>();
     return Scaffold(
       body: Column(
         children: [
@@ -35,18 +37,22 @@ class _HomeShellState extends State<HomeShell> {
             ),
           Expanded(
             child: IndexedStack(
-              index: _index,
+              index: orders.tab,
               children: const [StartPage(), OrderDetailPage(), SettingsPage()],
             ),
           ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
+        selectedIndex: orders.tab,
+        onDestinationSelected: orders.setTab,
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
+            icon: Badge(
+              isLabelVisible: orders.newCount > 0,
+              label: Text(orders.newCount.toString()),
+              child: const Icon(Icons.home_outlined),
+            ),
             label: 'Inicio',
           ),
           NavigationDestination(
