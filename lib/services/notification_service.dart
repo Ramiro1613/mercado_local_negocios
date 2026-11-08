@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,6 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 class NotificationService {
+  String _phone(String uid) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user?.uid != uid || user?.phoneNumber == null) {
+      throw StateError('La sesión cambió.');
+    }
+    return user!.phoneNumber!;
+  }
+
   final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   final _settings = const MethodChannel('negocios/settings');
   Future<bool> reviewed(String uid) async =>
@@ -86,8 +96,8 @@ class NotificationService {
       throw StateError('No se pudo obtener el token de notificaciones.');
     }
     await FirebaseFirestore.instance
-        .collection('clientes')
-        .doc(uid)
+        .collection('usuarios')
+        .doc(_phone(uid))
         .collection('devices')
         .doc(await _deviceId())
         .set({
@@ -104,8 +114,8 @@ class NotificationService {
   Stream<String> get refresh => _messaging.onTokenRefresh;
   Future<void> remove(String uid) async {
     await FirebaseFirestore.instance
-        .collection('clientes')
-        .doc(uid)
+        .collection('usuarios')
+        .doc(_phone(uid))
         .collection('devices')
         .doc(await _deviceId())
         .delete();

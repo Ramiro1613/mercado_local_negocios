@@ -5,7 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:negocios_ml/auth/session_controller.dart';
 import 'package:negocios_ml/business/business_repository.dart';
-import 'package:negocios_ml/services/customer_repository.dart';
+import 'package:negocios_ml/services/business_user_repository.dart';
 import 'package:negocios_ml/services/notification_service.dart';
 
 class TestUser implements User {
@@ -35,24 +35,30 @@ class TestAuth implements FirebaseAuth {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class Profile implements CustomerProfile {
+class Profile implements BusinessUserProfile {
   @override
   String get id => 'owner';
   @override
-  Map<String, dynamic> data() => {'name': 'Nombre existente'};
+  Map<String, dynamic> data() => {
+    'name': 'Nombre existente',
+    'businessId': 'b',
+  };
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class Customers implements CustomerRepository {
+class Users implements BusinessUserRepository {
   bool named = true;
-  Completer<CustomerProfile?>? pending;
+  bool registered = true;
+  Completer<BusinessUserProfile?>? pending;
   @override
-  Future<CustomerProfile?> find(User u) async => pending != null
+  Future<BusinessUserProfile?> find(User u) async => pending != null
       ? pending!.future
+      : !registered
+      ? null
       : named
       ? Profile()
-      : null;
+      : BusinessUserProfile('phone', {'businessId': 'b'});
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -87,20 +93,20 @@ class Notifications implements NotificationService {
 class Businesses implements BusinessRepository {
   List<ActiveBusiness> matches = [];
   @override
-  Future<List<ActiveBusiness>> forOwner(String uid) async => matches;
+  Future<ActiveBusiness?> find(String businessId) async => matches.firstOrNull;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
   late TestAuth auth;
-  late Customers profiles;
+  late Users profiles;
   late Notifications notifications;
   late Businesses businesses;
   late SessionController session;
   setUp(() {
     auth = TestAuth(TestUser());
-    profiles = Customers();
+    profiles = Users();
     notifications = Notifications();
     businesses = Businesses();
     session = SessionController(auth, profiles, notifications, businesses);
@@ -140,14 +146,11 @@ void main() {
     expect(session.step, SessionStep.home);
     expect(session.activeBusiness?.id, 'b');
   });
-  test('varios vínculos bloquean sin seleccionar uno', () async {
-    businesses.matches = [
-      const ActiveBusiness(id: 'a', name: 'A'),
-      const ActiveBusiness(id: 'b', name: 'B'),
-    ];
+  test('sin usuario registrado bloquea sin leer clientes', () async {
+    profiles.registered = false;
     await session.reload();
-    expect(session.step, SessionStep.multiple);
-    expect(session.activeBusiness, isNull);
+    expect(session.step, SessionStep.unlinked);
+    expect(notifications.syncCount, 0);
   });
   test('respuesta antigua no restaura sesión cerrada', () async {
     profiles.pending = Completer();

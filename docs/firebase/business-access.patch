@@ -1,34 +1,58 @@
---- firestore.active.txt
-+++ firestore.proposed.txt
-@@ -446,3 +446,31 @@
+--- a/rules.js
++++ b/rules.js
+@@ -446,3 +446,55 @@
      }
 +
-+    // Negocios: lectura del negocio propio, incluso si está inactivo.
-+    match /business/{businessId} {
-+      allow get, list: if request.auth != null
-+        && resource.data.get('ownerUid', '') == request.auth.uid;
++    // Perfiles de Negocios independientes del catálogo de clientes.
++    match /usuarios/{phone} {
++      function verifiedUser() {
++        return signedIn() && request.auth.token.get('phone_number', '') == phone;
++      }
++      function validUser() {
++        let data = request.resource.data;
++        return data.keys().hasAll(['phone', 'name', 'firstName', 'lastName', 'businessId', 'createdAt', 'updatedAt'])
++          && data.keys().hasOnly(['phone', 'name', 'firstName', 'lastName', 'businessId', 'createdAt', 'updatedAt'])
++          && data.phone == phone && phone.matches('^[+][1-9][0-9]{7,14}$')
++          && data.name is string && data.name.size() >= 2 && data.name.size() <= 201
++          && data.firstName is string && data.firstName.size() >= 2 && data.firstName.size() <= 100
++          && data.lastName is string && data.lastName.size() <= 100
++          && data.businessId is string && data.businessId.size() > 0
++          && exists(/databases/$(database)/documents/business/$(data.businessId))
++          && data.updatedAt == request.time;
++      }
++      allow get: if isPanelAccount() || verifiedUser();
++      allow list: if isPanelAccount();
++      allow create: if isPanelAccount() && validUser()
++        && request.resource.data.createdAt == request.time;
++      allow update: if validUser()
++        && request.resource.data.createdAt == resource.data.createdAt
++        && (isPanelAccount() || (verifiedUser()
++          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt'])));
++      match /devices/{deviceId} {
++        function ownsDevice() {
++          return verifiedUser()
++            && exists(/databases/$(database)/documents/usuarios/$(phone))
++            && deviceId.matches('^business_[a-zA-Z0-9-]{36}$');
++        }
++        function validDevice() {
++          let data = request.resource.data;
++          return data.keys().hasAll(['app', 'token', 'platform', 'updatedAt'])
++            && data.keys().hasOnly(['app', 'token', 'platform', 'updatedAt'])
++            && data.app == 'business' && data.token is string
++            && data.token.size() > 0 && data.token.size() <= 4096
++            && data.platform in ['android', 'ios', 'web', 'macOS', 'windows', 'linux', 'fuchsia']
++            && data.updatedAt == request.time;
++        }
++        allow create: if ownsDevice() && validDevice();
++        allow update: if ownsDevice() && resource.data.app == 'business' && validDevice();
++        allow delete: if ownsDevice() && resource.data.app == 'business';
++      }
 +    }
-+
-+    // Registro por app e instalación; no modifica tokens de otras apps.
-+    match /clientes/{uid}/devices/{deviceId} {
-+      function ownsBusinessDevice() {
-+        return request.auth != null && request.auth.uid == uid
-+          && deviceId.matches('^business_[a-zA-Z0-9-]{36}$');
-+      }
-+      function validBusinessDevice() {
-+        return request.resource.data.keys().hasAll(['app', 'token', 'platform', 'updatedAt'])
-+          && request.resource.data.keys().hasOnly(['app', 'token', 'platform', 'updatedAt'])
-+          && request.resource.data.app == 'business'
-+          && request.resource.data.token is string
-+          && request.resource.data.token.size() > 0
-+          && request.resource.data.token.size() <= 4096
-+          && request.resource.data.platform in ['android', 'ios', 'web', 'macOS', 'windows', 'linux', 'fuchsia']
-+          && request.resource.data.updatedAt == request.time;
-+      }
-+      allow create: if ownsBusinessDevice() && validBusinessDevice();
-+      allow update: if ownsBusinessDevice()
-+        && resource.data.app == 'business' && validBusinessDevice();
-+      allow delete: if ownsBusinessDevice() && resource.data.app == 'business';
++    match /business/{businessId} {
++      allow get: if signedIn()
++        && request.auth.token.get('phone_number', '') != ''
++        && exists(/databases/$(database)/documents/usuarios/$(request.auth.token.phone_number))
++        && get(/databases/$(database)/documents/usuarios/$(request.auth.token.phone_number)).data.businessId == businessId;
 +    }
    }
  }

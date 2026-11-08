@@ -5,24 +5,15 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import '../business/business_repository.dart';
-import '../services/customer_repository.dart';
+import '../services/business_user_repository.dart';
 import '../services/notification_service.dart';
 
-enum SessionStep {
-  loading,
-  login,
-  name,
-  notifications,
-  unlinked,
-  multiple,
-  home,
-  error,
-}
+enum SessionStep { loading, login, name, notifications, unlinked, home, error }
 
 class SessionController extends ChangeNotifier {
   SessionController(
     this.auth,
-    this.customers,
+    this.users,
     this.notifications,
     this.businesses,
   ) {
@@ -46,7 +37,7 @@ class SessionController extends ChangeNotifier {
     );
   }
   final FirebaseAuth auth;
-  final CustomerRepository customers;
+  final BusinessUserRepository users;
   final NotificationService notifications;
   final BusinessRepository businesses;
   late final StreamSubscription<User?> _authSubscription;
@@ -75,9 +66,15 @@ class SessionController extends ChangeNotifier {
       return;
     }
     try {
-      final profile = await customers.find(user);
+      final profile = await users.find(user);
       if (!_current(epoch)) return;
-      if (!CustomerRepository.hasName(profile?.data())) {
+      final businessId = profile?.data()['businessId'];
+      if (businessId is! String || businessId.isEmpty) {
+        step = SessionStep.unlinked;
+        _emit();
+        return;
+      }
+      if (!BusinessUserRepository.hasName(profile?.data())) {
         step = SessionStep.name;
         _emit();
         return;
@@ -93,16 +90,10 @@ class SessionController extends ChangeNotifier {
       }
       await notifications.sync(user.uid).timeout(const Duration(seconds: 15));
       if (!_current(epoch)) return;
-      final matches = await businesses.forOwner(user.uid);
+      final business = await businesses.find(businessId);
       if (!_current(epoch)) return;
-      if (matches.isEmpty) {
-        step = SessionStep.unlinked;
-      } else if (matches.length > 1) {
-        step = SessionStep.multiple;
-      } else {
-        activeBusiness = matches.single;
-        step = SessionStep.home;
-      }
+      activeBusiness = business;
+      step = business == null ? SessionStep.unlinked : SessionStep.home;
     } catch (e) {
       if (!_current(epoch)) return;
       error = 'No se pudo verificar tu acceso. Revisa la conexión y que el administrador haya aplicado los permisos de Negocios.';
@@ -114,7 +105,7 @@ class SessionController extends ChangeNotifier {
   Future<void> saveName(String name) async {
     final user = auth.currentUser;
     if (user == null) return;
-    await customers.saveName(user, name);
+    await users.saveName(user, name);
     await reload();
   }
 

@@ -67,8 +67,6 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
                 Text(
                   s.step == SessionStep.unlinked
                       ? 'Tu cuenta aún no está vinculada a un negocio. Contacta al administrador'
-                      : s.step == SessionStep.multiple
-                      ? 'Tu cuenta está vinculada a más de un negocio. Contacta al administrador para corregir la asignación.'
                       : s.error ?? 'No se pudo verificar tu acceso.',
                 ),
                 const SizedBox(height: 16),

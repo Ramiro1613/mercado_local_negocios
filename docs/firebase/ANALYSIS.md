@@ -1,118 +1,82 @@
-# Revisión inicial de Negocios
+# Usuarios de Negocios
 
-Proyecto Firebase compartido: taxi-mercado-local.
+Los perfiles de esta app viven exclusivamente en usuarios/{telefonoE164}.
+Ejemplo de ruta: usuarios/+525512345678. No usa ni migra clientes.
+El panel crea: firstName, lastName, name, phone, businessId, createdAt, updatedAt.
+El teléfono se normaliza a formato internacional con + y entre 8 y 15 dígitos.
+No se infiere la lada. El ID único evita duplicar ese teléfono en varios negocios.
 
-La aplicación usa el perfil compartido clientes/{uid}, localizado por el teléfono
-verificado. users/SUPER_ADMIN contiene la cuenta del panel, no los perfiles de
-los usuarios. El campo roles de ese documento no concede acceso a Negocios.
+En Tráfico > Negocios > Detalle > Usuarios > Nuevo usuario se registra nombre,
+apellidos y teléfono. businessId proviene del negocio abierto, no de un input.
+La creación es transaccional: rechaza un teléfono existente sin sobrescribir
+su nombre, negocio ni otros datos. El formulario no crea cuentas de Firebase Auth.
 
-La versión desplegada de Firestore coincide con mercado_local_client/firestore.rules.
-La copia de taxi_ml y la del panel taxi-ml-trafico difieren. La versión activa de
-Storage también difiere de las copias locales. Los archivos .txt de esta carpeta
-son copias de revisión, no entradas de despliegue.
+La persona abre negocios_ml y verifica el mismo teléfono con SMS. Firebase Auth
+crea o reutiliza su cuenta de autenticación. La app lee usuarios/{teléfonoVerificado},
+conserva el nombre registrado por el administrador y consulta el negocio señalado
+por businessId. Sin registro o sin vínculo no entra. Cada usuario tiene un solo
+businessId; varios usuarios pueden ser autorizados por el panel para un negocio.
+ownerUid deja de intervenir en este flujo; no se modifica ni elimina de business.
+No se usan roles ni perfiles de clientes para conceder acceso.
 
-Firestore cubre el panel y sus productos, los anuncios, negocios, categorías,
-menú y grupos de opciones, viajes, bloqueos, perfiles clientes, conductores y
-orders. El catálogo activo admite lecturas de clientes autenticados por teléfono.
-Los perfiles se leen por teléfono y se escriben con UID propietario.
-La función isAdmin desplegada devuelve signedIn(), por lo que actualmente
-concede los permisos de esa función a cualquier usuario autenticado.
-Esta observación no se cambia en el parche aditivo.
+Tokens: usuarios/{teléfonoVerificado}/devices/business_<uuidInstalación>.
+Solo se modifica el registro propio de Negocios. Los emisores futuros de esta
+app deberán consultar esa subcolección; otras apps conservan sus tokens intactos.
+Las preferencias locales de permiso siguen siendo por UID de Firebase Auth.
 
-Storage restringe logos, imágenes de menú y anuncios al panel y permite a
-clientes ver imágenes del catálogo activo. El resto del bucket conserva una
-regla temporal de acceso general hasta el 19 de noviembre de 2026.
-Esta app no carga imágenes y no necesita modificar Storage.
+## Reglas preparadas, no publicadas
 
-La relación acordada para esta app es business/{id}.ownerUid. Solo el
-administrador mediante un entorno de confianza asigna ese UID. Los campos
-ownerName, email o phone no se usan como autorización. Una cuenta sin negocio
-no entra a las tabs. Si coincide con varios negocios se bloquea la entrada y se
-pide resolver la asignación, sin elegir uno automáticamente.
+Se consultó la versión activa de Firestore antes de preparar el parche. Su ID
+queda en active-versions.json (y active-version.json en el panel). La fuente
+activa coincide con la copia anterior de mercado_local_client; la copia anterior
+del panel estaba desactualizada y no incluía orders. rules.js del panel ahora
+parte de la versión activa íntegra y solo agrega los bloques de esta función.
+No se modificaron las reglas de clientes, viajes, conductores, anuncios o menú.
 
-El flujo portado es teléfono internacional, SMS de seis dígitos, verificación
-automática en plataformas compatibles, reenvío con token Android y tiempo de
-recuperación automática de 60 segundos. En la referencia no hay cuenta
-regresiva visual. El nombre existente se conserva. La aplicación pide solamente
-notificaciones y permite continuar tras rechazarlas.
+firestore.active.txt es la instantánea completa vigente.
+firestore.proposed.txt contiene las adiciones exactas.
+business-access.patch reemplaza el parche anterior basado en clientes/ownerUid;
+no deben aplicarse ambos. El mismo parche está en el panel como
+usuarios-access.patch, con destino rules.js. No hay firestore.rules en la raíz
+de esta app ni configuración de despliegue de reglas aquí.
 
-Taxi conserva notificationToken y la app cliente deliveryNotificationToken.
-Negocios registra clientes/{uid}/devices/business_<instalacion> con app business.
-Este esquema evita colisiones por app y dispositivo y no requiere modificar
-los emisores de las otras apps. Un emisor futuro de Negocios deberá consultar
-esos registros. La migración de las otras apps a devices queda fuera de esta
-etapa.
+Los bloques nuevos permiten:
+- Panel validado contra users/SUPER_ADMIN: listar, leer, crear y actualizar
+  usuarios con businessId existente y campos/fechas validados.
+- Persona con teléfono verificado: leer solo su perfil y cambiar únicamente
+  name y updatedAt, conservando su vínculo. No puede autorregistrarse,
+  eliminar usuarios ni cambiar phone, businessId o createdAt.
+- Leer el negocio asignado incluso si está inactivo.
+- Registrar, renovar y borrar solo sus tokens business por instalación.
 
-Android: ksoft.mx.negocios_ml.
-iOS: ksoft.mx.negociosMl.
-Las apps ya están registradas. Android no tiene SHA-1/SHA-256 registradas.
-Hay que agregar las huellas de depuración, distribución y Play App Signing en
-Configuración del proyecto > General > tu app Android > Huellas de certificado.
-En Authentication > Sign-in method verifica Teléfono y en Settings la región
-de SMS México. Para iOS verifica la clave APNs en Cloud Messaging y las
-capacidades Push Notifications y Background Modes (remote notifications y
-background fetch) en Xcode, con la firma del equipo correspondiente.
+No hay cambios de Storage ni índices compuestos requeridos. Las consultas del
+panel usan el índice simple automático businessId de usuarios. Si existiera una
+exclusión manual para ese campo, quitarla desde Firestore > Índices > Campo único.
 
-No se despliegan reglas desde este proyecto. El parche propuesto debe revisarse
-y aplicarse a la versión vigente desde la fuente de verdad compartida.
+Para habilitar producción hay que revisar y publicar el parche en el proyecto
+compartido taxi-mercado-local. No se desplegó: la instrucción original requiere
+confirmación explícita antes de publicar reglas. Hasta entonces el panel seguirá
+recibiendo PERMISSION_DENIED para usuarios. No se crearon usuarios reales.
 
-## Pendientes exactos para puesta en marcha
+## Firebase móvil pendiente
 
-1. Firebase Console > taxi-mercado-local > Configuración del proyecto > General >
-   Tus apps > Android ksoft.mx.negocios_ml > Agregar huella digital.
-   Huellas del certificado debug local usado para este APK:
-   SHA-1: 44:41:40:3D:92:C0:C5:E3:E5:D3:0B:4D:2B:73:1E:66:EB:A2:A3:56
-   SHA-256: C6:E2:7D:00:DF:FD:A9:54:B7:31:47:BF:02:90:44:73:67:04:ED:2A:8C:BA:7B:CF:5E:4F:6B:52:D6:23:DC:8E
-   Registrar también las huellas reales de firma de distribución y de Play App
-   Signing cuando existan. No se inventaron certificados. Descargar de nuevo
-   google-services.json después del registro y reemplazar android/app/google-services.json.
-2. Authentication > Métodos de acceso > Teléfono: verificar que esté habilitado.
-   Authentication > Configuración > Política de regiones SMS: permitir México.
-   Para pruebas sin SMS real, configurar números de prueba en el proveedor Teléfono.
-3. Authentication > Usuarios: copiar el UID de la cuenta del dueño.
-   Firestore Database > business > documento elegido: agregar ownerUid (string)
-   con ese UID exacto. Solo un negocio por cuenta en esta primera versión. Un dueño
-   por negocio. No se infieren vínculos por nombre o teléfono.
-4. Revisar business-access.patch: aplicar su contenido sobre las reglas vigentes
-   compartidas desde la consola o fuente canónica, después de comparar otra vez
-   la versión activa. No desplegar los .txt como configuración independiente.
-   No requiere índice compuesto: ownerUid == UID con límite 2 usa índice simple.
-   Si se excluyó manualmente ownerUid del índice automático, reactivarlo en
-   Firestore > Índices > Campo único para colección business y campo ownerUid.
-5. iOS: abrir ios/Runner.xcworkspace en macOS, seleccionar el equipo y firma de
-   ksoft.mx.negociosMl. Confirmar Push Notifications y Background Modes > Remote
-   notifications y Background fetch. Están preparados el plist real, recursos,
-   esquema de retorno y entitlement APNs (development en Debug, production en
-   Profile/Release). Firebase Console > Configuración > Cloud Messaging > app iOS:
-   cargar una clave APNs válida de Apple con su Key ID y Team ID si aún falta.
-   Validar en dispositivo; no se compiló iOS desde Windows.
+Android ksoft.mx.negocios_ml e iOS ksoft.mx.negociosMl ya están registrados.
+Firebase Console > Configuración > General > app Android > Agregar huella:
+SHA-1 debug: 44:41:40:3D:92:C0:C5:E3:E5:D3:0B:4D:2B:73:1E:66:EB:A2:A3:56
+SHA-256 debug: C6:E2:7D:00:DF:FD:A9:54:B7:31:47:BF:02:90:44:73:67:04:ED:2A:8C:BA:7B:CF:5E:4F:6B:52:D6:23:DC:8E
+Añadir además las huellas reales de distribución y Play App Signing. Descargar
+el google-services.json actualizado. Authentication > Métodos de acceso:
+verificar Teléfono; Configuración > política SMS: permitir México.
 
-El parche solo agrega lectura del negocio cuyo ownerUid coincide y escritura/
-borrado de tokens propios en clientes/{uid}/devices/business_<uuid>. No agrega
-escrituras de negocios, pedidos, productos ni lecturas de tokens desde clientes.
-La cuenta del panel ya es quien puede escribir business bajo las reglas actuales.
-La función isAdmin() excesivamente amplia afecta otros bloques (conductores),
-no las escrituras de business: su corrección queda fuera de este parche aditivo.
+En macOS abrir ios/Runner.xcworkspace, seleccionar equipo y firma del bundle,
+confirmar Push Notifications y Background Modes (remote notifications, fetch),
+y configurar clave APNs válida en Configuración > Cloud Messaging > app iOS.
+Se prepararon el plist real, recurso Xcode, esquema de retorno y entitlement.
+No se compiló iOS desde Windows. La prueba real de SMS/FCM requiere consola y
+un dispositivo. Guía: https://firebase.google.com/docs/auth/ios/phone-auth
 
-Más adelante: para pedidos se requerirá businessId inmutable y coincidencia con
-business/{businessId}.ownerUid para consultar y actualizar solo estados permitidos;
-no permitir alterar customerId, totales ni pagos desde el cliente de negocio.
-Para productos/menú se requerirá el mismo vínculo por businessId y validar campos
-permitidos. Para datos del negocio, update de campos operativos específicos,
-con ownerUid inmutable desde la app. No se implementaron esos permisos ahora.
-Si se habilita carga de imágenes se necesitarán reglas de Storage específicas
-por negocio y propietario; ahora no hay cambios de Storage.
-
-Notificaciones: se conserva el token FCM tradicional (API aún soportada, marcada
-como obsoleta en firebase_messaging 17) para compatibilidad con emisores FCM.
-No se migró al protocolo FID/direct-send. El emisor futuro de Negocios debe leer
-los documentos devices con app == business. La implementación actual solo
-registra/renueva y elimina su instalación al salir; no implementa gestión de pedidos.
-En Android 13 se recuerda si ya se solicitó el permiso, porque denied también
-puede representar que aún no apareció el diálogo. El primer acceso sí lo solicita.
-
-Validación: flutter analyze sin incidencias; pruebas de arranque con sesión,
-nombre, permisos, cero/uno/varios negocios y respuestas antiguas tras salir;
-pruebas locales de reglas en emulador y validación remota de sintaxis sin publicar.
-La prueba real con SMS/FCM depende de completar los pasos de consola y APNs.
-Guía oficial iOS: https://firebase.google.com/docs/auth/ios/phone-auth
+La función isAdmin() amplia de las reglas vigentes afecta otros bloques;
+la autorización de usuarios nueva usa isPanelAccount(), no esa función.
+Los permisos futuros de pedidos/productos deben verificar la relación de
+usuarios.businessId con el businessId del recurso y restringir los campos de
+actualización. No se implementan en este parche.

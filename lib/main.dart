@@ -1,7 +1,7 @@
 import 'auth/session_gate.dart';
 import 'auth/session_controller.dart';
 import 'business/business_repository.dart';
-import 'services/customer_repository.dart';
+import 'services/business_user_repository.dart';
 import 'services/notification_service.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -31,7 +31,7 @@ class NegociosApp extends StatelessWidget {
       ChangeNotifierProvider(
         create: (_) => SessionController(
           FirebaseAuth.instance,
-          CustomerRepository(),
+          BusinessUserRepository(),
           NotificationService(),
           BusinessRepository(),
         ),
