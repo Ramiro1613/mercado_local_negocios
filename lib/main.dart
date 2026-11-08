@@ -24,9 +24,8 @@ class NegociosApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
-      Provider(
+      ChangeNotifierProvider<PhoneAuthController>(
         create: (_) => PhoneAuthController(FirebaseAuth.instance),
-        dispose: (_, c) => c.dispose(),
       ),
       ChangeNotifierProvider(
         create: (_) => SessionController(
