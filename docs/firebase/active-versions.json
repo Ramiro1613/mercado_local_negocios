@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "release": "projects/taxi-mercado-local/releases/cloud.firestore",
+    "ruleset": "projects/taxi-mercado-local/rulesets/f52ae438-07cd-493b-a4e5-fc1c8dd18145"
+  },
+  "storage": {
+    "release": "projects/taxi-mercado-local/releases/firebase.storage/taxi-mercado-local.firebasestorage.app",
+    "ruleset": "projects/taxi-mercado-local/rulesets/8ccaac13-5cab-4e56-a81b-7e46a75f6c67"
+  }
+}

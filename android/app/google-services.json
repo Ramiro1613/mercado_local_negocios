@@ -1,0 +1,86 @@
+{
+  "project_info": {
+    "project_number": "1033512085096",
+    "project_id": "taxi-mercado-local",
+    "storage_bucket": "taxi-mercado-local.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1033512085096:android:359bbb0cb5dae55a937ddd",
+        "android_client_info": {
+          "package_name": "ksoft.mx.mercado_local_client"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4yyLFx7FoOgcUJtrIYUgBdegAjhH0NbE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1033512085096:android:4671ca65196bb5fa937ddd",
+        "android_client_info": {
+          "package_name": "ksoft.mx.negocios_ml"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4yyLFx7FoOgcUJtrIYUgBdegAjhH0NbE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1033512085096:android:e39cb2a2f37a2f97937ddd",
+        "android_client_info": {
+          "package_name": "ksoft.mx.taxi_driver_ml"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4yyLFx7FoOgcUJtrIYUgBdegAjhH0NbE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1033512085096:android:febe1e6cffe2f3ea937ddd",
+        "android_client_info": {
+          "package_name": "ksoft.mx.taxi_ml"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4yyLFx7FoOgcUJtrIYUgBdegAjhH0NbE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

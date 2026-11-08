@@ -1,0 +1,68 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isPanelAccount() {
+      let account = firestore.get(/databases/(default)/documents/users/SUPER_ADMIN).data;
+      let uid = account.get('uid', '');
+      let email = account.get('email', '');
+      return request.auth != null && (
+        (uid != '' && request.auth.uid == uid)
+        || (uid == '' && email is string && email != ''
+          && request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('email', '') == email)
+      );
+    }
+
+    function canReadDeliveryMenuImage(id, file) {
+      let item = firestore.get(/databases/(default)/documents/business_menu/$(id)).data;
+      return item.get('available', true) != false
+        && item.imagePath == 'business_menu/' + id + '/' + file
+        && firestore.get(/databases/(default)/documents/business/$(item.businessId)).data.active == true;
+    }
+
+    match /{collection}/{id}/{imageId} {
+      allow get: if imageId.matches('^[0-9a-f-]{36}$') && (
+        (collection == 'business_menu' && isDeliveryCustomer() && canReadDeliveryMenuImage(id, imageId))
+        || (collection in ['business', 'business_menu', 'delivery_ad_images', 'traffic_ad_images'] && isPanelAccount())
+      );
+      allow list, delete: if collection in ['business', 'business_menu', 'delivery_ad_images', 'traffic_ad_images']
+        && imageId.matches('^[0-9a-f-]{36}$') && isPanelAccount();
+      allow create: if collection in ['business', 'business_menu', 'delivery_ad_images', 'traffic_ad_images']
+        && imageId.matches('^[0-9a-f-]{36}$') && isPanelAccount()
+        && request.resource.size > 0 && request.resource.size <= 4 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    match /{collection}/{remaining=**} {
+      allow read, write: if !(collection in ['business', 'business_menu', 'delivery_ad_images', 'traffic_ad_images'])
+        && request.time < timestamp.date(2026, 11, 19);
+    }
+
+    function isDeliveryCustomer() {
+      return request.auth != null
+        && request.auth.token.get('phone_number', '') != '';
+    }
+
+    function canReadDeliveryAdImage(id, file) {
+      let ad = firestore.get(/databases/(default)/documents/ads/$(id)).data;
+      return ad.status == 'active'
+        && ad.imagePath == 'delivery_ad_images/' + id + '/' + file;
+    }
+
+    match /delivery_ad_images/{id}/{file} {
+      allow get: if isDeliveryCustomer() && canReadDeliveryAdImage(id, file);
+    }
+
+
+    function canReadDeliveryLogo(id, file) {
+      let business = firestore.get(/databases/(default)/documents/business/$(id)).data;
+      return business.get('active', false) == true
+        && business.logoPath == 'business/' + id + '/' + file;
+    }
+
+    match /business/{id}/{file} {
+      allow get: if isDeliveryCustomer() && canReadDeliveryLogo(id, file);
+    }
+
+  }
+}
