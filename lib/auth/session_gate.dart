@@ -1,3 +1,5 @@
+import '../home/home_shell.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -53,9 +55,7 @@ class _SessionGateState extends State<SessionGate> with WidgetsBindingObserver {
         onSettings: s.openSettings,
         onSignOut: s.signOut,
       ),
-      SessionStep.home => const Scaffold(
-        body: Center(child: Text('Tu negocio está vinculado.')),
-      ),
+      SessionStep.home => const HomeShell(),
       _ => Scaffold(
         appBar: AppBar(title: const Text('Acceso al negocio')),
         body: Center(
