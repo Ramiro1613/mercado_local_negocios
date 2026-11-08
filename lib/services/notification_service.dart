@@ -24,12 +24,29 @@ class NotificationService {
 
   Future<AuthorizationStatus> status() async =>
       (await _messaging.getNotificationSettings()).authorizationStatus;
-  Future<AuthorizationStatus> request() async =>
-      (await _messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      )).authorizationStatus;
+  Future<bool> settingsRequired() async {
+    if (await status() != AuthorizationStatus.denied) return false;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return (await SharedPreferences.getInstance()).getBool(
+            'business.notifications.requested',
+          ) ??
+          false;
+    }
+    return true;
+  }
+
+  Future<AuthorizationStatus> request() async {
+    await (await SharedPreferences.getInstance()).setBool(
+      'business.notifications.requested',
+      true,
+    );
+    return (await _messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    )).authorizationStatus;
+  }
+
   Future<void> openSettings() async {
     if (kIsWeb) {
       throw StateError('Abre los permisos de este sitio desde el navegador.');

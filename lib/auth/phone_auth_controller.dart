@@ -1,8 +1,24 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 class PhoneAuthController extends ChangeNotifier {
-  PhoneAuthController(this.auth);
+  PhoneAuthController(this.auth) {
+    _session = auth.authStateChanges().listen((user) {
+      if (user == null && !_disposed) {
+        _attempt++;
+        verificationId = null;
+        confirmation = null;
+        resendToken = null;
+        sending = false;
+        verifying = false;
+        error = null;
+        _emit();
+      }
+    });
+  }
+  late final StreamSubscription<User?> _session;
   final FirebaseAuth auth;
   String? verificationId;
   ConfirmationResult? confirmation;
@@ -125,6 +141,7 @@ class PhoneAuthController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _session.cancel();
     _disposed = true;
     _attempt++;
     super.dispose();

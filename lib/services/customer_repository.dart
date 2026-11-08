@@ -1,10 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+class CustomerProfile {
+  const CustomerProfile(this.id, this.fields);
+  final String id;
+  final Map<String, dynamic> fields;
+  Map<String, dynamic> data() => fields;
+}
+
 class CustomerRepository {
   final _customers = FirebaseFirestore.instance.collection('clientes');
 
-  Future<QueryDocumentSnapshot<Map<String, dynamic>>?> find(User user) async {
+  Future<CustomerProfile?> find(User user) async {
     final phone = user.phoneNumber;
     if (phone == null) {
       throw StateError('La sesión no tiene teléfono verificado.');
@@ -15,9 +22,10 @@ class CustomerRepository {
         .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 8));
     for (final doc in result.docs) {
-      if (doc.id == user.uid) return doc;
+      if (doc.id == user.uid) return CustomerProfile(doc.id, doc.data());
     }
-    return result.docs.firstOrNull;
+    final first = result.docs.firstOrNull;
+    return first == null ? null : CustomerProfile(first.id, first.data());
   }
 
   static bool hasName(Map<String, dynamic>? data) {

@@ -1,0 +1,34 @@
+--- firestore.active.txt
++++ firestore.proposed.txt
+@@ -446,3 +446,31 @@
+     }
++
++    // Negocios: lectura del negocio propio, incluso si está inactivo.
++    match /business/{businessId} {
++      allow get, list: if request.auth != null
++        && resource.data.get('ownerUid', '') == request.auth.uid;
++    }
++
++    // Registro por app e instalación; no modifica tokens de otras apps.
++    match /clientes/{uid}/devices/{deviceId} {
++      function ownsBusinessDevice() {
++        return request.auth != null && request.auth.uid == uid
++          && deviceId.matches('^business_[a-zA-Z0-9-]{36}$');
++      }
++      function validBusinessDevice() {
++        return request.resource.data.keys().hasAll(['app', 'token', 'platform', 'updatedAt'])
++          && request.resource.data.keys().hasOnly(['app', 'token', 'platform', 'updatedAt'])
++          && request.resource.data.app == 'business'
++          && request.resource.data.token is string
++          && request.resource.data.token.size() > 0
++          && request.resource.data.token.size() <= 4096
++          && request.resource.data.platform in ['android', 'ios', 'web', 'macOS', 'windows', 'linux', 'fuchsia']
++          && request.resource.data.updatedAt == request.time;
++      }
++      allow create: if ownsBusinessDevice() && validBusinessDevice();
++      allow update: if ownsBusinessDevice()
++        && resource.data.app == 'business' && validBusinessDevice();
++      allow delete: if ownsBusinessDevice() && resource.data.app == 'business';
++    }
+   }
+ }

@@ -85,7 +85,7 @@ class SessionController extends ChangeNotifier {
       final reviewed = await notifications.reviewed(user.uid);
       if (!_current(epoch)) return;
       if (!reviewed) {
-        denied = await notifications.status() == AuthorizationStatus.denied;
+        denied = await notifications.settingsRequired();
         if (!_current(epoch)) return;
         step = SessionStep.notifications;
         _emit();
@@ -175,7 +175,7 @@ class SessionController extends ChangeNotifier {
     if (auth.currentUser == null) return;
     if (step == SessionStep.notifications) {
       try {
-        denied = await notifications.status() == AuthorizationStatus.denied;
+        denied = await notifications.settingsRequired();
         _emit();
       } catch (_) {
         notificationError =
@@ -218,7 +218,13 @@ class SessionController extends ChangeNotifier {
         } catch (_) {
           /* El cierre local no depende de permisos remotos. */
         }
-        await notifications.invalidateToken();
+        try {
+          await notifications.invalidateToken().timeout(
+            const Duration(seconds: 8),
+          );
+        } catch (_) {
+          /* La sesión local siempre debe poder cerrarse. */
+        }
       }
       await auth.signOut();
     } catch (_) {
