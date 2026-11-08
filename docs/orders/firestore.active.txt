@@ -1,0 +1,500 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function matchesPanelAccount(data) {
+      let uid = data.get('uid', '');
+      let email = data.get('email', '');
+      return signedIn() && (
+        (uid != '' && request.auth.uid == uid)
+        || (uid == '' && email is string && email != ''
+          && request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('email', '') == email)
+      );
+    }
+
+    function isPanelAccount() {
+      return signedIn()
+        && matchesPanelAccount(get(/databases/$(database)/documents/users/SUPER_ADMIN).data);
+    }
+
+    match /users/SUPER_ADMIN {
+      allow get: if matchesPanelAccount(resource.data);
+    }
+
+    match /products/{productId} {
+      allow read, create, update, delete: if isPanelAccount();
+    }
+
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function validBusinessHours(schedule, day) {
+      let hours = schedule.get(day, null);
+      return !schedule.keys().hasAny([day]) || (hours is map
+        && hours.keys().hasOnly(['opensAt', 'closesAt'])
+        && hours.opensAt is string && hours.opensAt.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && hours.closesAt is string && hours.closesAt.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && hours.opensAt != hours.closesAt);
+    }
+
+    function validBusiness(data) {
+      let schedule = data.availability;
+      let categories = data.get('categories', []);
+      return categories is list && categories.size() <= 8
+        && categories.toSet().size() == categories.size()
+        && categories.hasOnly(['mexicana', 'comida-rapida', 'pizzas', 'asiatica', 'mariscos', 'desayunos', 'postres', 'bebidas'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.ownerName is string && data.ownerName.size() > 0 && data.ownerName.size() <= 200
+        && data.description is string && data.description.size() <= 2000
+        && data.phone is string && data.phone.matches('^[+]?[0-9 ()-]{7,25}$')
+        && data.email is string && data.email.size() <= 254 && data.email.matches('^[^ @]+@[^ @]+[.][^ @]+$')
+        && data.updatedAt == request.time && schedule is map
+        && schedule.keys().hasOnly(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
+        && validBusinessHours(schedule, 'monday') && validBusinessHours(schedule, 'tuesday')
+        && validBusinessHours(schedule, 'wednesday') && validBusinessHours(schedule, 'thursday')
+        && validBusinessHours(schedule, 'friday') && validBusinessHours(schedule, 'saturday')
+        && validBusinessHours(schedule, 'sunday');
+    }
+
+    function validDeliveryAd(data) {
+      let schedule = data.availability;
+      return data.keys().hasOnly(['name', 'startDate', 'endDate', 'type', 'destination', 'status', 'availability', 'imagePath', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.startDate is string && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.endDate is string && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status in ['active', 'inactive'] && data.destination is string
+        && ((data.type == 'app' && data.destination.size() <= 1500 && data.destination.matches('^[^/]+$')
+          && exists(/databases/$(database)/documents/business/$(data.destination)))
+          || (data.type == 'whatsapp' && data.destination.size() <= 1000
+            && data.destination.matches('^https://(wa[.]me/[1-9][0-9]{6,14}/?([?].*)?|api[.]whatsapp[.]com/send[?].*)$')))
+        && data.updatedAt == request.time && schedule is map && schedule.size() > 0
+        && schedule.keys().hasOnly(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
+        && validBusinessHours(schedule, 'monday') && validBusinessHours(schedule, 'tuesday')
+        && validBusinessHours(schedule, 'wednesday') && validBusinessHours(schedule, 'thursday')
+        && validBusinessHours(schedule, 'friday') && validBusinessHours(schedule, 'saturday')
+        && validBusinessHours(schedule, 'sunday');
+    }
+
+    function canListDeliveryCatalog() {
+      return signedIn()
+        && request.auth.token.get('phone_number', '') != ''
+        && request.query.limit <= 10;
+    }
+
+    match /ads/{adId} {
+      allow read, delete: if isPanelAccount();
+      allow list: if canListDeliveryCatalog() && resource.data.status == 'active';
+      allow create: if isPanelAccount() && validDeliveryAd(request.resource.data)
+        && validCatalogImage(request.resource.data, 'imagePath', 'delivery_ad_images', adId)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isPanelAccount() && validDeliveryAd(request.resource.data)
+        && validCatalogImage(request.resource.data, 'imagePath', 'delivery_ad_images', adId)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /trafico_ads/{adId} {
+      allow read, delete: if isPanelAccount();
+      allow create: if isPanelAccount() && validDeliveryAd(request.resource.data)
+        && validCatalogImage(request.resource.data, 'imagePath', 'traffic_ad_images', adId)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isPanelAccount() && validDeliveryAd(request.resource.data)
+        && validCatalogImage(request.resource.data, 'imagePath', 'traffic_ad_images', adId)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function validCatalogImage(data, field, collection, id) {
+      let path = data.get(field, '');
+      return path == '' || (path is string
+        && path.matches('^[^/]+/[^/]+/[0-9a-f-]{36}$')
+        && path.split('/')[0] == collection
+        && path.split('/')[1] == id);
+    }
+
+    match /business/{businessId} {
+      allow read, delete: if isPanelAccount();
+      allow list: if canListDeliveryCatalog() && resource.data.active == true;
+      allow create: if isPanelAccount() && validBusiness(request.resource.data)
+        && validCatalogImage(request.resource.data, 'logoPath', 'business', businessId)
+        && request.resource.data.keys().hasOnly([
+          'name', 'description', 'phone', 'email', 'ownerName', 'availability',
+          'categories', 'logoPath', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdAt == request.time;
+      allow update: if isPanelAccount() && validBusiness(request.resource.data)
+        && validCatalogImage(request.resource.data, 'logoPath', 'business', businessId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'description', 'phone', 'email', 'ownerName', 'availability',
+          'categories', 'logoPath', 'updatedAt'
+        ]);
+    }
+
+    function validBusinessCategory(data) {
+      return data.keys().hasOnly(['businessId', 'name', 'createdAt', 'updatedAt'])
+        && data.businessId is string && data.businessId.size() <= 1500 && data.businessId.matches('^[^/]+$')
+        && exists(/databases/$(database)/documents/business/$(data.businessId))
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function validOptionGroup(data) {
+      return data.keys().hasOnly(['name', 'minSelect', 'maxSelect', 'active', 'sortOrder', 'options', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.minSelect is int && data.maxSelect is int
+        && data.minSelect >= 0 && data.maxSelect >= 1 && data.minSelect <= data.maxSelect
+        && data.options is list && data.options.size() >= data.maxSelect
+        && data.active is bool && data.sortOrder is number && data.updatedAt == request.time;
+    }
+
+    match /business/{businessId}/optionGroups/{groupId} {
+      allow read: if isPanelAccount();
+      allow list: if canReadDeliveryMenu(businessId) && resource.data.active == true;
+      allow create: if isPanelAccount() && validOptionGroup(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isPanelAccount() && validOptionGroup(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isPanelAccount();
+    }
+
+    function canReadDeliveryMenu(businessId) {
+      return signedIn()
+        && (request.auth.token.get('phone_number', '') != ''
+          || request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'phone')
+        && get(/databases/$(database)/documents/business/$(businessId)).data.active == true;
+    }
+
+    match /business_categories/{categoryId} {
+      allow read, delete: if isPanelAccount();
+      allow list: if canReadDeliveryMenu(resource.data.businessId);
+      allow create: if isPanelAccount() && validBusinessCategory(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isPanelAccount() && validBusinessCategory(request.resource.data)
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function validBusinessMenuItem(data) {
+      return data.keys().hasOnly(['businessId', 'categoryId', 'name', 'description', 'price', 'createdAt', 'updatedAt', 'optionGroupIds', 'imagePath'])
+        && data.businessId is string && data.businessId.size() <= 1500 && data.businessId.matches('^[^/]+$')
+        && exists(/databases/$(database)/documents/business/$(data.businessId))
+        && data.categoryId is string && data.categoryId.size() <= 1500 && data.categoryId.matches('^[^/]+$')
+        && get(/databases/$(database)/documents/business_categories/$(data.categoryId)).data.businessId == data.businessId
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 2000
+        && data.price is number && data.price >= 0 && data.price <= 1000000
+        && data.updatedAt == request.time;
+    }
+
+    match /business_menu/{itemId} {
+      allow read, delete: if isPanelAccount();
+      allow list: if canReadDeliveryMenu(resource.data.businessId);
+      allow create: if isPanelAccount() && validBusinessMenuItem(request.resource.data)
+        && validCatalogImage(request.resource.data, 'imagePath', 'business_menu', itemId)
+        && request.resource.data.get('optionGroupIds', []) is list && request.resource.data.get('optionGroupIds', []).size() <= 30
+        && request.resource.data.createdAt == request.time;
+      allow update: if isPanelAccount() && validBusinessMenuItem(request.resource.data)
+        && validCatalogImage(request.resource.data, 'imagePath', 'business_menu', itemId)
+        && request.resource.data.get('optionGroupIds', []) is list && request.resource.data.get('optionGroupIds', []).size() <= 30
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function allowedDriverState(data) {
+      return data.status == 'draft'
+        && data.uid == request.auth.uid;
+    }
+    function completeSubmission(data) {
+      return data.status == 'pending_review'
+        && data.uid == request.auth.uid
+        && data.firstName is string && data.firstName.size() > 0
+        && data.lastName is string && data.lastName.size() > 0
+        && data.phone is string && data.phone.size() >= 10
+        && data.licenseNumber is string && data.licenseNumber.size() > 0
+        && data.licenseType is string && data.licenseType.size() > 0
+        && data.licenseState is string && data.licenseState.size() > 0
+        && data.licenseExpirationDate > request.time
+        && data.licenseFrontPath is string && data.licenseFrontPath.size() > 0
+        && data.licenseBackPath is string && data.licenseBackPath.size() > 0
+        && data.vehicleMake is string && data.vehicleMake.size() > 0
+        && data.vehicleModel is string && data.vehicleModel.size() > 0
+        && data.vehicleYear is int && data.vehicleYear >= 1950
+        && data.vehicleColor is string && data.vehicleColor.size() > 0
+        && data.vehiclePlate is string && data.vehiclePlate.size() > 0
+        && data.vehiclePhotoPath is string && data.vehiclePhotoPath.size() > 0
+        && data.vehicleRegistrationPath is string && data.vehicleRegistrationPath.size() > 0
+        && data.vehicleInsurancePath is string && data.vehicleInsurancePath.size() > 0
+        && data.vehicleInsuranceExpirationDate > request.time
+        && data.bankAccountHolder is string && data.bankAccountHolder.size() > 0
+        && data.bankName is string && data.bankName.size() > 0
+        && data.bankClabe is string && data.bankClabe.matches('^[0-9]{18}$');
+    }
+    function panelAssignmentAllowed(rideId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let driverId = after.driverId;
+      let driverPath = /databases/$(database)/documents/drivers/$(driverId);
+      let driver = get(driverPath).data;
+      return before.status == 'searching'
+        && before.get('driverId', null) == null
+        && before.get('offerDriverId', null) == null
+        && before.pickupLocation is latlng
+        && before.clientId != driverId
+        && after.status == 'accepted'
+        && after.acceptedAt == request.time && after.updatedAt == request.time
+        && driver.status in ['active', 'approved'] && driver.onService == true
+        && driver.get('activeRideId', null) == null && driver.get('pendingOfferRideId', null) == null
+        && driver.lastLocation is latlng && driver.lastLocationAt is timestamp
+        && driver.lastLocationAt <= request.time
+        && driver.lastLocationAt >= request.time - duration.value(2, 'm')
+        && getAfter(driverPath).data.activeRideId == rideId
+        && (before.get('paymentMethod', null) != 'card' || before.paymentStatus == 'authorized')
+        && panelAssignmentPayment(before, after, driver)
+        && !after.keys().hasAny(['dispatchStatus', 'dispatchRetryAt', 'offerExpiresAt'])
+        && after.diff(before).affectedKeys().hasOnly([
+          'status', 'driverId', 'driverName', 'vehicleModel', 'vehicleColor', 'vehiclePlate',
+          'acceptedAt', 'updatedAt', 'dispatchStatus', 'dispatchRetryAt', 'offerExpiresAt',
+          'driverClabeSnapshot', 'driverClabeHolder', 'driverClabeBank'
+        ]);
+    }
+
+    function panelAssignmentPayment(before, after, driver) {
+      return before.get('paymentMethod', null) == 'clabe'
+        ? driver.bankClabe is string && driver.bankClabe.matches('^[0-9]{18}$')
+          && after.driverClabeSnapshot == driver.bankClabe
+          && after.driverClabeHolder == driver.get('bankAccountHolder', '')
+          && after.driverClabeBank == driver.get('bankName', '')
+        : !after.diff(before).affectedKeys().hasAny(['driverClabeSnapshot', 'driverClabeHolder', 'driverClabeBank']);
+    }
+
+    function panelDriverAssignment(uid) {
+      let rideId = request.resource.data.activeRideId;
+      let ridePath = /databases/$(database)/documents/rides/$(rideId);
+      let before = get(ridePath).data;
+      let after = getAfter(ridePath).data;
+      return resource.data.get('activeRideId', null) == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeRideId'])
+        && before.status == 'searching' && before.get('driverId', null) == null
+        && after.status == 'accepted' && after.driverId == uid && after.acceptedAt == request.time;
+    }
+
+    function validPhoneRide(rideId) {
+      let data = request.resource.data;
+      let quote = get(/databases/$(database)/documents/rideQuotes/$(rideId)).data;
+      let draft = quote.ride;
+      let clientId = 'phone_' + rideId;
+      return rideId.matches('^[a-zA-Z0-9]{20}$')
+        && quote.clientId == request.auth.uid && quote.expiresAt > request.time
+        && quote.get('cleanupClaimed', false) == false
+        && draft.rideType == 'immediate' && data.rideType == 'immediate'
+        && data.clientId == clientId && data.source == 'traffic_panel'
+        && data.clientPhone is string && data.clientPhone.matches('^[+]?[0-9]{10,15}$')
+        && data.passengerName == 'Cliente telefónico'
+        && data.pickupLocation == draft.pickupLocation && data.destinationLocation == draft.destinationLocation
+        && data.pickupAddress == draft.pickupAddress && data.destinationAddress == draft.destinationAddress
+        && data.scheduledAt == null && data.driverId == null && data.status == 'searching'
+        && data.vehicleType == 'standard_taxi' && data.paymentMethod == 'cash'
+        && data.currency == 'mxn' && data.paymentStatus == 'pending'
+        && data.cashNeedsChange == false && data.cashPayingWith == null
+        && data.fare == quote.fare && data.estimatedDistanceMeters == quote.fare.distanceMeters
+        && data.estimatedDurationSeconds == quote.fare.durationSeconds
+        && data.createdAt == request.time && data.updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/rideLocks/$(clientId)).data.rideId == rideId
+        && data.keys().hasOnly([
+          'clientId', 'clientPhone', 'passengerName', 'source', 'pickupLocation', 'destinationLocation',
+          'pickupAddress', 'destinationAddress', 'rideType', 'scheduledAt', 'driverId', 'vehicleType',
+          'status', 'paymentMethod', 'paymentStatus', 'currency', 'cashNeedsChange', 'cashPayingWith',
+          'fare', 'estimatedDistanceMeters', 'estimatedDurationSeconds', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    function validPhoneRideLock(clientId) {
+      let rideId = request.resource.data.rideId;
+      let path = /databases/$(database)/documents/rides/$(rideId);
+      let ride = getAfter(path).data;
+      return request.resource.data.keys().hasOnly(['rideId'])
+        && rideId is string && clientId == 'phone_' + rideId && !exists(path)
+        && ride.clientId == clientId && ride.source == 'traffic_panel'
+        && ride.status == 'searching' && ride.createdAt == request.time;
+    }
+
+    match /rides/{rideId} {
+      allow create: if isPanelAccount() && validPhoneRide(rideId);
+      allow get: if isPanelAccount() && resource.data.status == 'searching';
+      allow update: if isPanelAccount() && panelAssignmentAllowed(rideId);
+      allow list: if isPanelAccount() && resource.data.status in [
+        'scheduled', 'searching', 'accepted', 'driver_arriving', 'on_site', 'in_progress'
+      ];
+      allow read: if signedIn() && (
+        resource.data.clientId == request.auth.uid
+        || resource.data.driverId == request.auth.uid
+        || (resource.data.status == 'searching'
+          && resource.data.offerDriverId == request.auth.uid)
+      );
+      allow update: if isOwner(resource.data.clientId)
+        && resource.data.status in ['scheduled', 'searching', 'accepted', 'driver_arriving', 'on_site']
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.get('cancelledAt', request.time) == request.time
+        && request.resource.data.get('cancelledBy', 'client') == 'client'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'cancelledAt', 'cancelledBy'
+        ])
+        && get(/databases/$(database)/documents/rideLocks/$(request.auth.uid)).data.rideId == rideId
+        && !existsAfter(/databases/$(database)/documents/rideLocks/$(request.auth.uid));
+    }
+    match /rideLocks/{uid} {
+      allow create: if isPanelAccount() && validPhoneRideLock(uid);
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['rideId'])
+        && request.resource.data.rideId is string
+        && getAfter(/databases/$(database)/documents/rides/$(request.resource.data.rideId)).data.clientId == uid
+        && getAfter(/databases/$(database)/documents/rides/$(request.resource.data.rideId)).data.status in ['scheduled', 'searching'];
+      allow delete: if isOwner(uid)
+        && getAfter(/databases/$(database)/documents/rides/$(resource.data.rideId)).data.status == 'cancelled';
+    }
+    function hasOpenRide(clientId) {
+      let lock = get(/databases/$(database)/documents/rideLocks/$(clientId)).data;
+      let rideId = lock.rideId;
+      let ride = get(/databases/$(database)/documents/rides/$(rideId)).data;
+      return ride.clientId == clientId
+        && ride.status in ['scheduled', 'searching', 'accepted', 'driver_arriving', 'on_site', 'in_progress'];
+    }
+
+    match /clientes/{clienteId} {
+      allow get: if isPanelAccount() && hasOpenRide(clienteId);
+      allow get, list: if signedIn()
+        && request.auth.token.phone_number is string
+        && resource.data.phone == request.auth.token.phone_number;
+      allow create: if signedIn()
+        && request.auth.uid == clienteId
+        && request.auth.token.phone_number is string
+        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.addresses is list
+        && request.resource.data.paymentMethods is list;
+      allow update: if signedIn()
+        && request.auth.uid == clienteId
+        && request.auth.token.phone_number is string
+        && resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.addresses is list
+        && request.resource.data.paymentMethods is list;
+    }
+    function validDriverLocation(data) {
+      return data.lastLocation is latlng
+        && data.lastLocation.latitude() >= -90 && data.lastLocation.latitude() <= 90
+        && data.lastLocation.longitude() >= -180 && data.lastLocation.longitude() <= 180;
+    }
+    function validDispatchUpdate() {
+      let data = request.resource.data;
+      let changes = data.diff(resource.data).affectedKeys();
+      return resource.data.status in ['active', 'approved']
+        && changes.hasOnly([
+          'lastLocation', 'lastLocationAt', 'lastAddress', 'locationUpdatedAt',
+          'notificationToken', 'onService'
+        ])
+        && (!changes.hasAny(['lastLocation', 'lastLocationAt']) || validDriverLocation(data))
+        && (!changes.hasAny(['lastLocationAt']) || data.lastLocationAt == request.time)
+        && (!changes.hasAny(['lastAddress']) || data.lastAddress is string)
+        && (!changes.hasAny(['locationUpdatedAt']) || data.locationUpdatedAt is timestamp)
+        && (!changes.hasAny(['notificationToken']) || data.notificationToken is string)
+        && (!changes.hasAny(['onService']) || (data.onService is bool
+          && (data.onService || resource.data.get('activeRideId', null) == null)));
+    }
+    match /drivers/{uid} {
+      allow update: if isPanelAccount() && panelDriverAssignment(uid);
+      allow get: if isPanelAccount();
+      allow list: if isPanelAccount() && resource.data.status in ['approved', 'active'];
+      allow read: if isAdmin() || isOwner(uid);
+      allow create: if isAdmin() || (isOwner(uid)
+        && (allowedDriverState(request.resource.data) || completeSubmission(request.resource.data))
+        && !request.resource.data.keys().hasAny(['pendingOfferRideId', 'activeRideId', 'lastLocationAt'])
+        && request.resource.data.rejectionReason == null
+        && request.resource.data.reviewedAt == null
+        && request.resource.data.reviewedBy == null
+        && request.resource.data.bankClabe is string
+        && request.resource.data.bankClabe.matches('^$|^[0-9]{18}$'));
+      allow update: if isAdmin() || (isOwner(uid)
+        && resource.data.status in ['draft', 'rejected']
+        && (allowedDriverState(request.resource.data) || completeSubmission(request.resource.data))
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reviewedAt', 'reviewedBy', 'rejectionReason', 'pendingOfferRideId', 'activeRideId', 'lastLocationAt'])
+        && request.resource.data.bankClabe is string
+        && request.resource.data.bankClabe.matches('^$|^[0-9]{18}$'));
+      allow update: if isOwner(uid) && validDispatchUpdate();
+      allow delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.statusPayment == 'pending_spei';
+
+      allow get: if isOwner(resource.data.customerId);
+      allow list: if isOwner(resource.data.customerId);
+
+      allow update: if isOwner(resource.data.customerId)
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.statusPayment == resource.data.statusPayment;
+
+      allow delete: if false;
+    }
+
+    // Perfiles de Negocios independientes del catálogo de clientes.
+    match /usuarios/{phone} {
+      function verifiedUser() {
+        return signedIn() && request.auth.token.get('phone_number', '') == phone;
+      }
+      function validUser() {
+        let data = request.resource.data;
+        return data.keys().hasAll(['phone', 'name', 'firstName', 'lastName', 'businessId', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['phone', 'name', 'firstName', 'lastName', 'businessId', 'createdAt', 'updatedAt'])
+          && data.phone == phone && phone.matches('^[+][1-9][0-9]{7,14}$')
+          && data.name is string && data.name.size() >= 2 && data.name.size() <= 201
+          && data.firstName is string && data.firstName.size() >= 2 && data.firstName.size() <= 100
+          && data.lastName is string && data.lastName.size() <= 100
+          && data.businessId is string && data.businessId.size() > 0
+          && exists(/databases/$(database)/documents/business/$(data.businessId))
+          && data.updatedAt == request.time;
+      }
+      allow get: if isPanelAccount() || verifiedUser();
+      allow list: if isPanelAccount();
+      allow create: if isPanelAccount() && validUser()
+        && request.resource.data.createdAt == request.time;
+      allow update: if validUser()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (isPanelAccount() || (verifiedUser()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt'])));
+      match /devices/{deviceId} {
+        function ownsDevice() {
+          return verifiedUser()
+            && exists(/databases/$(database)/documents/usuarios/$(phone))
+            && deviceId.matches('^business_[a-zA-Z0-9-]{36}$');
+        }
+        function validDevice() {
+          let data = request.resource.data;
+          return data.keys().hasAll(['app', 'token', 'platform', 'updatedAt'])
+            && data.keys().hasOnly(['app', 'token', 'platform', 'updatedAt'])
+            && data.app == 'business' && data.token is string
+            && data.token.size() > 0 && data.token.size() <= 4096
+            && data.platform in ['android', 'ios', 'web', 'macOS', 'windows', 'linux', 'fuchsia']
+            && data.updatedAt == request.time;
+        }
+        allow create: if ownsDevice() && validDevice();
+        allow update: if ownsDevice() && resource.data.app == 'business' && validDevice();
+        allow delete: if ownsDevice() && resource.data.app == 'business';
+      }
+    }
+    match /business/{businessId} {
+      allow get: if signedIn()
+        && request.auth.token.get('phone_number', '') != ''
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.token.phone_number))
+        && get(/databases/$(database)/documents/usuarios/$(request.auth.token.phone_number)).data.businessId == businessId;
+    }
+  }
+}
