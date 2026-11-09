@@ -1,0 +1,11 @@
+{
+  "project": "taxi-mercado-local",
+  "previousRuleset": "projects/taxi-mercado-local/rulesets/ff894bf4-9136-4217-a6b2-21aaec5ccdc0",
+  "activeRuleset": "projects/taxi-mercado-local/rulesets/268d799e-a964-42a4-8a6b-835b4c429535",
+  "publishedAt": "2026-11-09T00:43:56.805Z",
+  "verified": true,
+  "scope": "orders only",
+  "storageChanged": false,
+  "functionsDeployed": false,
+  "indexesDeployed": false
+}

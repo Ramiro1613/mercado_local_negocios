@@ -33,6 +33,7 @@ const path=require('node:path');
   await check('otro teléfono no lee pedido',await call('/orders/o','GET',null,'other'),403);
   await check('cliente lee su pedido',await call('/orders/o','GET',null,'customer'),200);
   await check('consulta de listado por negocio',await call(':runQuery','POST',{structuredQuery:{from:[{collectionId:'orders'}],where:{fieldFilter:{field:{fieldPath:'businessId'},op:'EQUAL',value:str('b')}},orderBy:[{field:{fieldPath:'createdAt'},direction:'DESCENDING'}],limit:100}}),200);
+  await check('consulta exacta de solicitudes pendientes',await call(':runQuery','POST',{structuredQuery:{from:[{collectionId:'orders'}],where:{compositeFilter:{op:'AND',filters:[{fieldFilter:{field:{fieldPath:'businessId'},op:'EQUAL',value:str('b')}},{fieldFilter:{field:{fieldPath:'status'},op:'EQUAL',value:str('pending')}},{fieldFilter:{field:{fieldPath:'statusPayment'},op:'IN',value:{arrayValue:{values:[str('pending'),str('paid')]}}}}]}},orderBy:[{field:{fieldPath:'createdAt'},direction:'ASCENDING'}],limit:50}}),200);
   await check('no modifica total',await call('/orders/o?updateMask.fieldPaths=totalCents','PATCH',{fields:{totalCents:int(1)}}),403);
   await check('cliente no modifica pago',await call('/orders/o?updateMask.fieldPaths=statusPayment','PATCH',{fields:{statusPayment:str('paid')}},'customer'),403);
   await check('cliente no modifica productos',await call('/orders/o?updateMask.fieldPaths=lines','PATCH',{fields:{lines:{arrayValue:{values:[]}}}},'customer'),403);

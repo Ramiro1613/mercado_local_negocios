@@ -1,0 +1,69 @@
+{
+  "project": "taxi-mercado-local",
+  "verifiedAt": "2026-11-09T00:51:27.424Z",
+  "allReady": true,
+  "indexes": [
+    {
+      "name": "projects/taxi-mercado-local/databases/(default)/collectionGroups/orders/indexes/CICAgJj7z4EK",
+      "state": "READY",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "acceptanceExpiresAt",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "name": "projects/taxi-mercado-local/databases/(default)/collectionGroups/orders/indexes/CICAgOi3kJAK",
+      "state": "READY",
+      "fields": [
+        {
+          "fieldPath": "businessId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "statusPayment",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "name": "projects/taxi-mercado-local/databases/(default)/collectionGroups/orders/indexes/CICAgJjmiJEK",
+      "state": "READY",
+      "fields": [
+        {
+          "fieldPath": "businessId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ]
+}

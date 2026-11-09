@@ -69,3 +69,12 @@ Commits por etapas: modelo/análisis, listado, detalle, solicitudes, backend y
 parche de reglas. El backend no tenía repositorio Git; se guardó primero una
 línea base de su código existente y luego el commit de delivery, sin incluir
 credenciales ni node_modules.
+
+## Puesta en producción completada
+
+Reglas de orders activas, cuatro funciones ACTIVE, tres índices READY y consultas
+recent/incoming comprobadas contra producción. Se preparó el pedido histórico
+entregado conservando sus campos operativos. La tarea programada está creada,
+con DELIVERY_AUTO_CANCEL_ENABLED=false. Las otras funciones se verificaron sin
+cambio de versión. Los registros deployment-status.json y *-deployment.json
+contienen la verificación; DEPLOYMENT.md incluye el script aislado reproducible.

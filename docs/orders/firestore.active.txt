@@ -41,6 +41,7 @@ service cloud.firestore {
     function validBusiness(data) {
       let schedule = data.availability;
       let categories = data.get('categories', []);
+      let location = data.get('location', null);
       return categories is list && categories.size() <= 8
         && categories.toSet().size() == categories.size()
         && categories.hasOnly(['mexicana', 'comida-rapida', 'pizzas', 'asiatica', 'mariscos', 'desayunos', 'postres', 'bebidas'])
@@ -49,6 +50,13 @@ service cloud.firestore {
         && data.description is string && data.description.size() <= 2000
         && data.phone is string && data.phone.matches('^[+]?[0-9 ()-]{7,25}$')
         && data.email is string && data.email.size() <= 254 && data.email.matches('^[^ @]+@[^ @]+[.][^ @]+$')
+        && (location == null || (location is map
+          && location.keys().hasOnly(['address', 'point'])
+          && location.address is string && location.address.size() <= 1500
+          && location.point is map
+          && location.point.keys().hasOnly(['lat', 'lng'])
+          && location.point.lat is number && location.point.lat >= -90 && location.point.lat <= 90
+          && location.point.lng is number && location.point.lng >= -180 && location.point.lng <= 180))
         && data.updatedAt == request.time && schedule is map
         && schedule.keys().hasOnly(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
         && validBusinessHours(schedule, 'monday') && validBusinessHours(schedule, 'tuesday')
@@ -118,14 +126,14 @@ service cloud.firestore {
         && validCatalogImage(request.resource.data, 'logoPath', 'business', businessId)
         && request.resource.data.keys().hasOnly([
           'name', 'description', 'phone', 'email', 'ownerName', 'availability',
-          'categories', 'logoPath', 'createdAt', 'updatedAt'
+          'categories', 'location', 'logoPath', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.createdAt == request.time;
       allow update: if isPanelAccount() && validBusiness(request.resource.data)
         && validCatalogImage(request.resource.data, 'logoPath', 'business', businessId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'description', 'phone', 'email', 'ownerName', 'availability',
-          'categories', 'logoPath', 'updatedAt'
+          'categories', 'location', 'logoPath', 'updatedAt'
         ]);
     }
 

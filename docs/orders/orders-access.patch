@@ -1,6 +1,6 @@
 --- a/rules.js
 +++ b/rules.js
-@@ -431,16 +431,71 @@
+@@ -439,16 +439,71 @@
 -    match /orders/{orderId} {
 -      allow create: if signedIn()
 -        && request.resource.data.customerId == request.auth.uid

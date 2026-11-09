@@ -1,10 +1,11 @@
-# Pedidos de delivery: despliegue manual
+# Pedidos de delivery: operación y despliegue
 
-No se desplegaron funciones, reglas ni índices en esta tarea. Los cambios de
-Firestore están en negocios_ml/docs/orders/orders-access.patch, derivados de
-la versión activa acaf4a97-04f0-4221-9147-5dae1baec9cc. Solo se reemplaza el
-bloque orders; todas las otras colecciones se conservan byte por byte.
-El usuario autorizó específicamente cerrar la actualización permisiva de orders.
+Las reglas de orders ya fueron publicadas con autorización del usuario y las
+cuatro funciones de delivery están ACTIVE en us-central1. El callable rechazó
+una llamada sin sesión. Se conservan intactas las otras funciones. Los tres índices de orders están READY y ambas consultas reales respondieron
+correctamente; consultar los registros en negocios_ml/docs/orders.
+El parche se rebasó sobre las reglas ff894bf4-9136-4217-a6b2-21aaec5ccdc0 y
+se publicó como 268d799e-a964-42a4-8a6b-835b4c429535. Solo cambió orders.
 
 ## Funciones
 
@@ -18,7 +19,7 @@ Desde cloud_functions, con Firebase CLI autenticada y proyecto correcto:
 ```powershell
 npm ci
 npm test
-firebase deploy --project taxi-mercado-local --only "functions:ride-dispatch:prepareDeliveryOrder,functions:ride-dispatch:notifyDeliveryOrderChanges,functions:ride-dispatch:transitionDeliveryOrder,functions:ride-dispatch:expireDeliveryOrders"
+.\scripts\deploy-delivery.ps1
 ```
 
 Son cuatro funciones v2 en us-central1; la última usa Cloud Scheduler. Confirmar
@@ -77,7 +78,9 @@ La primera ejecución solo lista los IDs que faltan. La segunda prepara metadato
 y evento inicial; al hacerlo después de desplegar notifyDeliveryOrderChanges
 el listado aparecerá, pero el backfill no envía automáticamente push de oferta.
 Los pedidos mixtos o con negocio inexistente se registran como error y se omiten;
-no se adivina ni asigna otro negocio. No ejecuté el backfill sobre producción.
+no se adivina ni asigna otro negocio. Se completaron los metadatos del único pedido histórico existente, ya entregado,
+con precondición de versión. Se preservaron estado, pago, productos y totales;
+el evento inicial indica explícitamente que es una importación histórica.
 
 ## Entrega de avisos y límites
 
@@ -114,4 +117,14 @@ iOS requiere validar en dispositivo físico; no se compila desde Windows.
 6. Con dos dispositivos intentar aceptar/rechazar a la vez: solo una transacción
    gana. Con aplicación en segundo plano/cerrada, tocar el push y verificar detalle.
 
-No se agregaron pedidos hardcodeados ni se alteraron datos reales para probar.
+No se agregaron pedidos de prueba. La preparación del registro histórico solo
+completó metadatos e historial sin alterar sus datos operativos.
+
+## Paquete de despliegue aislado
+
+El script deploy-delivery.ps1 genera .delivery-deploy con solo los módulos de
+delivery, para evitar exigir secretos Stripe usados por otros módulos al
+descubrir el backend completo. Conserva el codebase y filtra exactamente cuatro
+funciones. --force confirma la política de reintentos de los triggers, sin incluir
+otras funciones. El parámetro de cancelación automática queda false salvo que
+se pase -EnableAutoCancel explícitamente. El paquete generado no se versiona.

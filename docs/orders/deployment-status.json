@@ -1,0 +1,22 @@
+{
+  "project": "taxi-mercado-local",
+  "verifiedAt": "2026-11-09T00:52:10.797Z",
+  "ruleset": "projects/taxi-mercado-local/rulesets/268d799e-a964-42a4-8a6b-835b4c429535",
+  "queries": [
+    {
+      "query": "recent",
+      "success": true,
+      "documents": 1
+    },
+    {
+      "query": "incoming",
+      "success": true,
+      "documents": 0
+    }
+  ],
+  "allIndexesReady": true,
+  "functionsActive": 4,
+  "autoCancelEnabled": false,
+  "historicalOrdersPrepared": 1,
+  "otherFunctionsUnchanged": true
+}

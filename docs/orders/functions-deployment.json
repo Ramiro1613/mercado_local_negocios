@@ -1,0 +1,39 @@
+{
+  "project": "taxi-mercado-local",
+  "publishedAt": "2026-11-09T00:50:35.307Z",
+  "functions": [
+    {
+      "name": "transitionDeliveryOrder",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-09T00:49:42.350843025Z",
+      "autoCancel": "false"
+    },
+    {
+      "name": "prepareDeliveryOrder",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-09T00:49:42.829420435Z",
+      "autoCancel": "false"
+    },
+    {
+      "name": "notifyDeliveryOrderChanges",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-09T00:49:52.940812180Z",
+      "autoCancel": "false"
+    },
+    {
+      "name": "expireDeliveryOrders",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-09T00:49:41.907799116Z",
+      "autoCancel": "false"
+    }
+  ],
+  "otherFunctionsUnchanged": true,
+  "unauthenticatedCallableRejected": true,
+  "scheduler": {
+    "name": "projects/taxi-mercado-local/locations/us-central1/jobs/firebase-schedule-expireDeliveryOrders-us-central1",
+    "state": "ENABLED",
+    "schedule": "every 1 minutes",
+    "timeZone": "America/Mexico_City"
+  },
+  "indexesReady": true
+}

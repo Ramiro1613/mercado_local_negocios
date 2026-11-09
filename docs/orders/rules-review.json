@@ -1,0 +1,6 @@
+{
+  "baselineRuleset": "projects/taxi-mercado-local/rulesets/ff894bf4-9136-4217-a6b2-21aaec5ccdc0",
+  "published": true,
+  "scope": "orders only",
+  "activeRuleset": "projects/taxi-mercado-local/rulesets/268d799e-a964-42a4-8a6b-835b4c429535"
+}

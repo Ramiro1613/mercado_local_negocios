@@ -1,0 +1,55 @@
+{
+  "project": "taxi-mercado-local",
+  "functions": [
+    {
+      "name": "quoteRide",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:33.987530939Z"
+    },
+    {
+      "name": "updateRideLocation",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:32.194977246Z"
+    },
+    {
+      "name": "notifyNewRide",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:25.798312120Z"
+    },
+    {
+      "name": "declineRide",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:32.807114490Z"
+    },
+    {
+      "name": "expireRideOffer",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:32.392280301Z"
+    },
+    {
+      "name": "dispatchOfferChanges",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:32.334884805Z"
+    },
+    {
+      "name": "acceptRide",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:33.874527395Z"
+    },
+    {
+      "name": "createQuotedRide",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:32.927171886Z"
+    },
+    {
+      "name": "transitionRide",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:32.890442514Z"
+    },
+    {
+      "name": "notifyRideStatus",
+      "state": "ACTIVE",
+      "updateTime": "2026-11-03T22:26:32.460832225Z"
+    }
+  ]
+}
