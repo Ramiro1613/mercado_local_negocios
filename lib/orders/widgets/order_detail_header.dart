@@ -17,6 +17,8 @@ class OrderDetailHeader extends StatelessWidget {
       ),
       Text(orderTime(order.createdAt)),
       OrderStatusChip(status: order.status),
+      if (order.preparationMinutes case final minutes?)
+        Text('Tiempo de preparación indicado: $minutes min'),
       if (order.statusReason.isNotEmpty) Text('Motivo: ${order.statusReason}'),
     ],
   );

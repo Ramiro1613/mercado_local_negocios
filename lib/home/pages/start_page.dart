@@ -6,11 +6,27 @@ import '../../orders/models/order_status.dart';
 import '../../orders/widgets/order_card.dart';
 import '../../orders/widgets/order_actions.dart';
 
-class StartPage extends StatelessWidget {
+class StartPage extends StatefulWidget {
   const StartPage({super.key});
+
+  @override
+  State<StartPage> createState() => _StartPageState();
+}
+
+class _StartPageState extends State<StartPage> {
+  String _search = '';
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<OrdersController>();
+    final orders = c.visible
+        .where(
+          (order) =>
+              _search.isEmpty ||
+              order.number.toLowerCase().contains(_search) ||
+              order.customerName.toLowerCase().contains(_search),
+        )
+        .toList();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pedidos'),
@@ -24,6 +40,17 @@ class StartPage extends StatelessWidget {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: TextField(
+              onChanged: (value) =>
+                  setState(() => _search = value.trim().toLowerCase()),
+              decoration: const InputDecoration(
+                labelText: 'Buscar por pedido o cliente',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.all(12),
             child: Wrap(
@@ -69,13 +96,19 @@ class StartPage extends StatelessWidget {
                       child: Text(c.error!),
                     ),
                   )
-                : c.visible.isEmpty
-                ? const Center(child: Text('No hay pedidos en esta sección.'))
+                : orders.isEmpty
+                ? Center(
+                    child: Text(
+                      _search.isEmpty
+                          ? 'No hay pedidos en esta sección.'
+                          : 'No se encontraron pedidos que coincidan.',
+                    ),
+                  )
                 : ListView.builder(
                     padding: const EdgeInsets.all(12),
-                    itemCount: c.visible.length + 1,
+                    itemCount: orders.length + 1,
                     itemBuilder: (context, index) {
-                      if (index == c.visible.length) {
+                      if (index == orders.length) {
                         return const Padding(
                           padding: EdgeInsets.all(16),
                           child: Text(
@@ -83,7 +116,7 @@ class StartPage extends StatelessWidget {
                           ),
                         );
                       }
-                      final order = c.visible[index];
+                      final order = orders[index];
                       return OrderCard(
                         order: order,
                         onOpen: () => c.select(order.id),

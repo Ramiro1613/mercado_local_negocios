@@ -66,6 +66,7 @@ class Users implements BusinessUserRepository {
 class Notifications implements NotificationService {
   bool wasReviewed = true, failInvalidation = false;
   int syncCount = 0;
+  bool failSync = false;
   @override
   Future<bool> reviewed(String uid) async => wasReviewed;
   @override
@@ -75,6 +76,7 @@ class Notifications implements NotificationService {
   @override
   Future<void> sync(String uid, {String? token}) async {
     syncCount++;
+    if (failSync) throw StateError('FCM no disponible');
   }
 
   @override
@@ -109,6 +111,7 @@ void main() {
     profiles = Users();
     notifications = Notifications();
     businesses = Businesses();
+    businesses.matches = [const ActiveBusiness(id: 'b', name: 'Negocio')];
     session = SessionController(auth, profiles, notifications, businesses);
   });
   tearDown(() async {
@@ -136,15 +139,32 @@ void main() {
     },
   );
   test('sin vínculo bloquea acceso', () async {
+    businesses.matches = [];
     await session.reload();
     expect(session.step, SessionStep.unlinked);
     expect(session.activeBusiness, isNull);
+    expect(notifications.syncCount, 0);
   });
   test('un dueño entra y conserva negocio activo', () async {
     businesses.matches = [const ActiveBusiness(id: 'b', name: 'Negocio')];
     await session.reload();
     expect(session.step, SessionStep.home);
     expect(session.activeBusiness?.id, 'b');
+  });
+  test('un fallo al registrar FCM no interrumpe el acceso y se reintenta al volver', () async {
+    notifications.failSync = true;
+    await session.reload();
+    await Future<void>.delayed(Duration.zero);
+    expect(session.step, SessionStep.home);
+    expect(session.activeBusiness?.id, 'b');
+    expect(session.notificationError, isNotNull);
+    expect(notifications.syncCount, 1);
+
+    notifications.failSync = false;
+    await session.resumed();
+    expect(notifications.syncCount, 2);
+    expect(session.notificationError, isNull);
+    expect(auth.currentUser, isNotNull);
   });
   test('sin usuario registrado bloquea sin leer clientes', () async {
     profiles.registered = false;

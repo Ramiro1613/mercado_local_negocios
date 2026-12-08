@@ -60,6 +60,7 @@ class BusinessOrder {
     required this.address,
     required this.instructions,
     this.expiresAt,
+    this.preparationMinutes,
     this.driverName = '',
     this.driverPhone = '',
     this.statusReason = '',
@@ -91,6 +92,9 @@ class BusinessOrder {
       address: text(d['address']),
       instructions: text(d['instructions']),
       expiresAt: orderDate(d['acceptanceExpiresAt']),
+      preparationMinutes: d['preparationMinutes'] is int
+          ? d['preparationMinutes'] as int
+          : null,
       driverName: text(d['driverName']),
       driverPhone: text(d['driverPhone']),
       statusReason: text(d['statusReason']),
@@ -110,6 +114,7 @@ class BusinessOrder {
       statusReason,
       references;
   final DateTime? createdAt, expiresAt;
+  final int? preparationMinutes;
   final OrderStatus status;
   final String paymentStatus, paymentMethod;
   final List<OrderLine> lines;

@@ -95,17 +95,21 @@ class NotificationService {
     if (value == null) {
       throw StateError('No se pudo obtener el token de notificaciones.');
     }
-    await FirebaseFirestore.instance
-        .collection('usuarios')
-        .doc(_phone(uid))
-        .collection('devices')
-        .doc(await _deviceId())
-        .set({
-          'app': 'business',
-          'token': value,
-          'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+    final db = FirebaseFirestore.instance;
+    final deviceId = await _deviceId();
+    await db.runTransaction((tx) async {
+      final device = db
+          .collection('usuarios')
+          .doc(_phone(uid))
+          .collection('devices')
+          .doc(deviceId);
+      tx.set(device, {
+        'app': 'business',
+        'token': value,
+        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   // ignore: deprecated_member_use

@@ -11,6 +11,7 @@ Future<bool> performOrderAction(
   OrderStatus target,
 ) async {
   String reason = '';
+  int? preparationMinutes;
   if (needsReason(target)) {
     final result = await showDialog<String>(
       context: context,
@@ -23,7 +24,79 @@ Future<bool> performOrderAction(
     if (result == null) return false;
     reason = result;
   }
-  return controller.transition(order, target, reason: reason);
+  if (!context.mounted) return false;
+  if (target == OrderStatus.confirmed ||
+      (target == OrderStatus.preparing && order.preparationMinutes == null)) {
+    preparationMinutes = await showDialog<int>(
+      context: context,
+      builder: (_) =>
+          _PreparationDialog(accepting: target == OrderStatus.confirmed),
+    );
+    if (preparationMinutes == null) return false;
+  }
+  final changed = await controller.transition(
+    order,
+    target,
+    reason: reason,
+    preparationMinutes: preparationMinutes,
+  );
+  if (changed && target == OrderStatus.confirmed && context.mounted) {
+    controller.select(order.id);
+  }
+  return changed;
+}
+
+class _PreparationDialog extends StatefulWidget {
+  const _PreparationDialog({required this.accepting});
+
+  final bool accepting;
+
+  @override
+  State<_PreparationDialog> createState() => _PreparationDialogState();
+}
+
+class _PreparationDialogState extends State<_PreparationDialog> {
+  final _form = GlobalKey<FormState>();
+  int? _minutes;
+
+  void _submit() {
+    if (_form.currentState!.validate()) Navigator.pop(context, _minutes);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.accepting ? 'Aceptar pedido' : 'Iniciar preparación'),
+    content: Form(
+      key: _form,
+      child: TextFormField(
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: 'Tiempo estimado en minutos',
+          helperText: 'El cliente y el repartidor verán esta estimación.',
+        ),
+        onChanged: (value) => _minutes = int.tryParse(value.trim()),
+        validator: (_) => _minutes == null || _minutes! < 1 || _minutes! > 180
+            ? 'Ingresa entre 1 y 180 minutos.'
+            : null,
+        onFieldSubmitted: (_) => _submit(),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Volver'),
+      ),
+      FilledButton(
+        onPressed: _submit,
+        child: Text(
+          widget.accepting
+              ? 'Aceptar y buscar repartidor'
+              : 'Iniciar preparación',
+        ),
+      ),
+    ],
+  );
 }
 
 class ReasonDialog extends StatefulWidget {
@@ -136,7 +209,7 @@ class OrderActions extends StatelessWidget {
               OrderStatus.confirmed => 'Aceptar',
               OrderStatus.rejected => 'Rechazar',
               OrderStatus.preparing => 'Comenzar a preparar',
-              OrderStatus.readyForPickup => 'Listo para recoger',
+              OrderStatus.readyForPickup => 'Marcar como listo',
               _ => 'Cancelar pedido',
             }),
           ),

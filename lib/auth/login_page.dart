@@ -37,9 +37,7 @@ class _LoginPageState extends State<LoginPage> {
     builder: (context, _) {
       final c = widget.controller;
       return Scaffold(
-        appBar: AppBar(
-          title: Text(c.hasCode ? 'Verificar teléfono' : 'Negocios'),
-        ),
+        appBar: AppBar(title: const Text('Negocios')),
         body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -51,10 +49,12 @@ class _LoginPageState extends State<LoginPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      c.hasCode ? 'Revisa tus mensajes' : 'Ingresa tu teléfono',
+                      c.hasCode
+                          ? 'Verifica tu teléfono'
+                          : 'Accede a tu negocio',
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     if (c.hasCode) ...[
                       Text(
                         'Escribe el código de 6 dígitos enviado a ${c.number}.',
@@ -77,7 +77,11 @@ class _LoginPageState extends State<LoginPage> {
                             : 'Ingresa el código de 6 dígitos.',
                         onFieldSubmitted: (_) => _submit(),
                       ),
-                    ] else
+                    ] else ...[
+                      const Text(
+                        'Usa el teléfono que el administrador vinculó a tu negocio.',
+                      ),
+                      const SizedBox(height: 16),
                       TextFormField(
                         key: const ValueKey('phone'),
                         controller: _phone,
@@ -96,6 +100,7 @@ class _LoginPageState extends State<LoginPage> {
                             : 'Ingresa el número con lada internacional.',
                         onFieldSubmitted: (_) => _submit(),
                       ),
+                    ],
                     const SizedBox(height: 16),
                     if (c.error != null)
                       Text(

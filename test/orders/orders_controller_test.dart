@@ -8,11 +8,14 @@ import 'package:negocios_ml/orders/models/business_order.dart';
 import 'package:negocios_ml/orders/models/order_status.dart';
 import 'package:negocios_ml/orders/services/orders_controller.dart';
 import 'package:negocios_ml/orders/services/orders_repository.dart';
+import 'package:negocios_ml/orders/widgets/order_actions.dart';
 import 'package:negocios_ml/home/pages/start_page.dart';
 
 import 'order_status_test.dart' show fixture;
 
 class TestOrders implements OrdersRepository {
+  OrderStatus? lastTarget;
+  int? lastPreparationMinutes;
   final list = StreamController<OrderFeed>.broadcast(),
       pending = StreamController<OrderFeed>.broadcast();
   @override
@@ -23,7 +26,12 @@ class TestOrders implements OrdersRepository {
     BusinessOrder expected,
     OrderStatus target, {
     String reason = '',
-  }) async {}
+    int? preparationMinutes,
+  }) async {
+    lastTarget = target;
+    lastPreparationMinutes = preparationMinutes;
+  }
+
   @override
   Stream<BusinessOrder?> watchOne(String id, String businessId) =>
       Stream.value(BusinessOrder.fromMap(id, fixture()));
@@ -62,6 +70,35 @@ void main() {
       repo.pending.add(OrderFeed([a, b], false));
       await Future<void>.delayed(Duration.zero);
       expect(controller.incoming.map((o) => o.id), ['b']);
+    },
+  );
+  test(
+    'una cancelación retira la oferta y pasa el pedido a finalizados',
+    () async {
+      final order = BusinessOrder.fromMap(
+        'a',
+        fixture(status: OrderStatus.preparing),
+      );
+      expect(
+        await controller.transition(
+          order,
+          OrderStatus.cancelledByBusiness,
+          reason: 'Negocio cerrado',
+        ),
+        isTrue,
+      );
+      expect(repo.lastTarget, OrderStatus.cancelledByBusiness);
+
+      final cancelled = BusinessOrder.fromMap(
+        'a',
+        fixture(status: OrderStatus.cancelledByBusiness),
+      );
+      repo.pending.add(const OrderFeed([], false));
+      repo.list.add(OrderFeed([cancelled], false));
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.incoming, isEmpty);
+      controller.setGroup(2);
+      expect(controller.visible.single.status, OrderStatus.cancelledByBusiness);
     },
   );
   test('abrir un pedido prioriza esa solicitud sin perder las otras', () async {
@@ -112,5 +149,67 @@ void main() {
     expect(find.text('Aceptar'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('acepta con una estimación para iniciar el despacho', (
+    tester,
+  ) async {
+    repo.list.add(const OrderFeed([], false));
+    await tester.pump();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OrderActions(
+            order: BusinessOrder.fromMap('a', fixture()),
+            controller: controller,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Aceptar'));
+    await tester.pumpAndSettle();
+    expect(repo.lastTarget, isNull);
+    await tester.enterText(find.byType(TextFormField), '15');
+    await tester.tap(find.text('Aceptar y buscar repartidor'));
+    await tester.pumpAndSettle();
+    expect(repo.lastTarget, OrderStatus.confirmed);
+    expect(repo.lastPreparationMinutes, 15);
+  });
+
+  testWidgets('pide minutos al iniciar preparación y permite marcar listo', (
+    tester,
+  ) async {
+    Widget actions(OrderStatus status) => MaterialApp(
+      home: Scaffold(
+        body: OrderActions(
+          order: BusinessOrder.fromMap('a', fixture(status: status)),
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpWidget(actions(OrderStatus.confirmed));
+    repo.list.add(const OrderFeed([], false));
+    await tester.pump();
+    await tester.pumpWidget(actions(OrderStatus.confirmed));
+    await tester.tap(find.text('Comenzar a preparar'));
+    await tester.pumpAndSettle();
+    final submit = find.widgetWithText(FilledButton, 'Iniciar preparación');
+    await tester.enterText(find.byType(TextFormField), '181');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Ingresa entre 1 y 180 minutos.'), findsOneWidget);
+    expect(repo.lastTarget, isNull);
+
+    await tester.enterText(find.byType(TextFormField), '25');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repo.lastTarget, OrderStatus.preparing);
+    expect(repo.lastPreparationMinutes, 25);
+
+    await tester.pumpWidget(actions(OrderStatus.preparing));
+    await tester.tap(find.text('Marcar como listo'));
+    await tester.pumpAndSettle();
+    expect(repo.lastTarget, OrderStatus.readyForPickup);
+    expect(repo.lastPreparationMinutes, isNull);
   });
 }

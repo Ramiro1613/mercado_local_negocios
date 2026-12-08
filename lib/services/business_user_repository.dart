@@ -8,6 +8,11 @@ class BusinessUserProfile {
   Map<String, dynamic> data() => fields;
 }
 
+class BusinessMember {
+  const BusinessMember({required this.name, required this.phone});
+  final String name, phone;
+}
+
 class BusinessUserRepository {
   final _users = FirebaseFirestore.instance.collection('usuarios');
   Future<BusinessUserProfile?> find(User user) async {
@@ -25,6 +30,45 @@ class BusinessUserRepository {
   static bool hasName(Map<String, dynamic>? data) {
     final name = data?['name'];
     return name is String && name.trim().isNotEmpty;
+  }
+
+  Stream<List<BusinessMember>> watchMembers(String businessId) => _users
+      .where('businessId', isEqualTo: businessId)
+      .snapshots()
+      .map(
+        (snapshot) => [
+          for (final doc in snapshot.docs)
+            BusinessMember(
+              name: doc.data()['name'] as String? ?? 'Sin nombre',
+              phone: doc.id,
+            ),
+        ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
+      );
+
+  Future<void> addMember(
+    String businessId, {
+    required String phone,
+    required String firstName,
+    required String lastName,
+  }) async {
+    try {
+      await _users.doc(phone).set({
+        'businessId': businessId,
+        'phone': phone,
+        'firstName': firstName,
+        'lastName': lastName,
+        'name': [firstName, if (lastName.isNotEmpty) lastName].join(' '),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (error) {
+      if (error.code == 'permission-denied') {
+        throw StateError(
+          'El teléfono ya está registrado o tu cuenta perdió el permiso para agregar usuarios.',
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<void> saveName(User user, String name) async {

@@ -18,6 +18,7 @@ class OrdersController extends ChangeNotifier {
   StreamSubscription<List<OrderHistoryEntry>>? _history;
   late final Timer _clock;
   bool _disposed = false;
+  int _feedGeneration = 0;
   bool loading = true, cached = true, busy = false, detailLoading = false;
   String? error, detailError, historyError, incomingError, actionError;
   String? selectedId;
@@ -61,7 +62,10 @@ class OrdersController extends ChangeNotifier {
   void reload() {
     _list?.cancel();
     _pending?.cancel();
+    final generation = ++_feedGeneration;
     loading = true;
+    cached = true;
+    _incoming = [];
     error = null;
     incomingError = null;
     _emit();
@@ -69,6 +73,7 @@ class OrdersController extends ChangeNotifier {
         .watch(businessId)
         .listen(
           (feed) {
+            if (_disposed || generation != _feedGeneration) return;
             orders = feed.orders;
             cached = feed.cached;
             loading = false;
@@ -76,6 +81,8 @@ class OrdersController extends ChangeNotifier {
             _emit();
           },
           onError: (Object e) {
+            if (_disposed || generation != _feedGeneration) return;
+            cached = true;
             loading = false;
             error = 'No se pudieron cargar los pedidos. Revisa conexión, permisos e índices.';
             _emit();
@@ -85,6 +92,7 @@ class OrdersController extends ChangeNotifier {
         .watch(businessId, incoming: true)
         .listen(
           (feed) {
+            if (_disposed || generation != _feedGeneration) return;
             _incoming = feed.cached
                 ? []
                 : feed.orders.where((o) => o.canRespond).toList();
@@ -92,6 +100,7 @@ class OrdersController extends ChangeNotifier {
             _emit();
           },
           onError: (Object e) {
+            if (_disposed || generation != _feedGeneration) return;
             _incoming = [];
             incomingError = 'No se pudo escuchar la cola de solicitudes. Reintenta y revisa los índices.';
             _emit();
@@ -157,13 +166,19 @@ class OrdersController extends ChangeNotifier {
     BusinessOrder order,
     OrderStatus target, {
     String reason = '',
+    int? preparationMinutes,
   }) async {
     if (busy) return false;
     busy = true;
     actionError = null;
     _emit();
     try {
-      await repository.transition(order, target, reason: reason);
+      await repository.transition(
+        order,
+        target,
+        reason: reason,
+        preparationMinutes: preparationMinutes,
+      );
       _handled.add(order.id);
       return true;
     } catch (e) {

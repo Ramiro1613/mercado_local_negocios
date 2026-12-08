@@ -46,3 +46,18 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Configuración y firma locales
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.keystore
+*.jks
+/ios/ExportOptions.local.plist
+/android/.kotlin/
+/firebase-debug*
+/.firebase/

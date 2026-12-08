@@ -22,7 +22,7 @@ class SessionController extends ChangeNotifier {
       onError: (Object e) {
         error = 'No se pudo recuperar la sesión.';
         step = SessionStep.error;
-        notifyListeners();
+        _emit();
       },
     );
     _tokenSubscription = notifications.refresh.listen(
@@ -48,6 +48,8 @@ class SessionController extends ChangeNotifier {
   bool busy = false, denied = false;
   int _epoch = 0;
   bool _disposed = false;
+  bool _signingOut = false;
+  Future<void> _pendingTokenSync = Future.value();
   void _emit() {
     if (!_disposed) notifyListeners();
   }
@@ -57,6 +59,7 @@ class SessionController extends ChangeNotifier {
     final epoch = ++_epoch;
     activeBusiness = null;
     error = null;
+    notificationError = null;
     step = SessionStep.loading;
     _emit();
     final user = auth.currentUser;
@@ -69,7 +72,16 @@ class SessionController extends ChangeNotifier {
       final profile = await users.find(user);
       if (!_current(epoch)) return;
       final businessId = profile?.data()['businessId'];
-      if (businessId is! String || businessId.isEmpty) {
+      if (businessId is! String ||
+          businessId.trim().isEmpty ||
+          businessId.contains('/')) {
+        step = SessionStep.unlinked;
+        _emit();
+        return;
+      }
+      final business = await businesses.find(businessId);
+      if (!_current(epoch)) return;
+      if (business == null) {
         step = SessionStep.unlinked;
         _emit();
         return;
@@ -88,12 +100,9 @@ class SessionController extends ChangeNotifier {
         _emit();
         return;
       }
-      await notifications.sync(user.uid).timeout(const Duration(seconds: 15));
-      if (!_current(epoch)) return;
-      final business = await businesses.find(businessId);
-      if (!_current(epoch)) return;
       activeBusiness = business;
-      step = business == null ? SessionStep.unlinked : SessionStep.home;
+      step = SessionStep.home;
+      unawaited(_syncRefresh(user.uid, null));
     } catch (e) {
       if (!_current(epoch)) return;
       error = 'No se pudo verificar tu acceso. Revisa la conexión y que el administrador haya aplicado los permisos de Negocios.';
@@ -130,7 +139,6 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> continueNotificationsInternal(String uid) async {
-    await notifications.sync(uid).timeout(const Duration(seconds: 15));
     if (auth.currentUser?.uid != uid) return;
     await notifications.markReviewed(uid);
     await reload();
@@ -173,20 +181,36 @@ class SessionController extends ChangeNotifier {
             'No se pudo consultar el permiso de notificaciones.';
         _emit();
       }
+    } else if (step == SessionStep.error) {
+      await reload();
     } else if (step == SessionStep.home) {
       await _syncRefresh(auth.currentUser!.uid, null);
     }
   }
 
-  Future<void> _syncRefresh(String uid, String? token) async {
+  Future<void> _syncRefresh(String uid, String? token) {
+    final next = _pendingTokenSync.then((_) async {
+      if (_disposed ||
+          _signingOut ||
+          step != SessionStep.home ||
+          auth.currentUser?.uid != uid) {
+        return;
+      }
+      await _writeToken(uid, token);
+    });
+    _pendingTokenSync = next;
+    return next;
+  }
+
+  Future<void> _writeToken(String uid, String? token) async {
     try {
       await notifications.sync(uid, token: token);
-      if (auth.currentUser?.uid == uid) {
+      if (!_signingOut && !_disposed && auth.currentUser?.uid == uid) {
         notificationError = null;
         _emit();
       }
     } catch (_) {
-      if (auth.currentUser?.uid == uid) {
+      if (!_signingOut && !_disposed && auth.currentUser?.uid == uid) {
         notificationError =
             'No se pudo actualizar el registro de notificaciones. Reintenta.';
         _emit();
@@ -195,14 +219,27 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> retryToken() => resumed();
+
+  void updateBusinessName(String id, String name) {
+    if (step != SessionStep.home || activeBusiness?.id != id) return;
+    activeBusiness = ActiveBusiness(id: id, name: name);
+    _emit();
+  }
+
   Future<void> signOut() async {
     if (busy) return;
     busy = true;
+    _signingOut = true;
     _epoch++;
     activeBusiness = null;
+    step = SessionStep.loading;
     _emit();
     final uid = auth.currentUser?.uid;
     try {
+      await _pendingTokenSync.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () {},
+      );
       if (uid != null) {
         try {
           await notifications.remove(uid).timeout(const Duration(seconds: 8));
@@ -222,6 +259,7 @@ class SessionController extends ChangeNotifier {
       error = 'No se pudo cerrar la sesión. Reintenta.';
       step = SessionStep.error;
     } finally {
+      _signingOut = false;
       busy = false;
       _emit();
     }
